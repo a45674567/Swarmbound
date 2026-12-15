@@ -39,6 +39,8 @@ var buttons:Array[Button] = []
 var vignette:ShaderMaterial
 
 func _ready():
+	if OS.has_feature("android"):
+		get_tree().quit_on_go_back = false
 	save.load("user://garden.cfg")
 	profile.read(save)
 	muted = save.get_value("profile","muted",false)
@@ -261,7 +263,10 @@ func _options():
 	_panel("Options",540,504)
 	_btn("Sound   "+("Off" if muted else "On"),452,218,376,60,func(): _toggle_sound(); _options())
 	_btn("Camera intro   "+("Off" if reduced else "On"),452,296,376,60,func(): reduced = not reduced; _store(); _options())
-	_btn("Toggle fullscreen",452,374,376,60,_full)
+	if OS.has_feature("android"):
+		_btn("Field Guide",452,374,376,60,_guide)
+	else:
+		_btn("Toggle fullscreen",452,374,376,60,_full)
 	_btn("Back",534,493,212,60,_home,"go")
 
 func _toggle_sound():
@@ -287,7 +292,10 @@ func _guide(in_game := false):
 		var data:Array = Colony.BUGS[i]
 		_label("%d   %s"%[i+1,data[0]],203,116+i*42,229,42,23,GOLD)
 		_label(data[7],435,116+i*42,626,42,20,IVORY,true)
-	_label("Tap a bug, then an exit arrow. Keys 1–8 hatch instantly. Tap the field to rally.\nHold the right mouse button and drag to inspect. Press C to follow an ant.\nSpend 5 blue drops with H to heal your hive and swarm. Space pauses.",199,459,882,118,20,IVORY,true)
+	var help_text := "Tap a bug, then an exit arrow. Keys 1–8 hatch instantly. Tap the field to rally.\nHold the right mouse button and drag to inspect. Press C to follow an ant.\nSpend 5 blue drops with H to heal your hive and swarm. Space pauses."
+	if OS.has_feature("android"):
+		help_text = "Tap a portrait and an exit arrow, or tap the portrait twice. Tap ground to rally.\nTap View to follow a bug. Tap Heal to spend 5 blue drops on recovery.\nUse Menu or Android Back to pause. Tap 1x to speed up time."
+	_label(help_text,199,459,882,118,20,IVORY,true)
 	_btn("Back",524,597,232,57,_play if in_game else _home,"go")
 
 func _start(index:int, free := false):
@@ -473,18 +481,25 @@ func _input(e:InputEvent):
 			else:
 				_play()
 
+func _back():
+	if pending >= 0:
+		pending = -1
+		return
+	match view:
+		"play": _pause()
+		"pause","help": _play()
+		"status": _map()
+		"victory": _result()
+		"result": _home() if game.skirmish else _map()
+		"home":
+			if OS.has_feature("android"):
+				get_tree().quit()
+		_: _home()
+
 func _unhandled_input(e:InputEvent):
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE:
-			if pending >= 0:
-				pending = -1
-				return
-			match view:
-				"play": _pause()
-				"pause","help": _play()
-				"status": _map()
-				"result": _home() if game.skirmish else _map()
-				_: _home()
+			_back()
 		elif view == "play":
 			if e.keycode >= KEY_1 and e.keycode <= KEY_8:
 				_hatch(e.keycode-KEY_1)
@@ -526,7 +541,9 @@ func _unhandled_input(e:InputEvent):
 		garden.orbit = (e.position.x-drag_origin.x)*.006
 
 func _notification(what:int):
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and view == "play":
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED] and view == "play":
 		_pause()
 
 
@@ -711,6 +728,9 @@ func _lesson() -> String:
 		return ""
 	var i := int(game.elapsed/8)%7
 	var tips := ["Tap the Ant portrait, then choose an arrow to hatch a free worker.","Bees collect straight from the flowers. Each costs 2 nectar.","Little Beetles can defeat several ants and damage the enemy hive.","Hold the right mouse button and drag to look around.","Click the ground to rally fighters for six seconds.","Use 5 blue drops to heal your hive and bugs.","Tap a portrait twice to hatch from an automatic exit."]
+	if OS.has_feature("android"):
+		tips[3] = "Tap View to follow a bug. Tap again for the overhead view."
+		tips[4] = "Tap the ground to rally fighters for six seconds."
 	if game.mode == "rescue":
 		tips[0] = "Reach the blue ring to free your friend. Ants cost nothing."
 		tips[1] = "The red bugs guard their ground. Send a group to break through."

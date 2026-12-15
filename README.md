@@ -8,6 +8,7 @@ Lead a colony of tiny blue ants through a garden of giant daisies. Collect necta
 
 Open [the Godot project](godot/project.godot) in **Godot 4.7.2** and press **F5**. For a packaged copy, check [GitHub Releases](https://github.com/a45674567/Swarmbound/releases).
 
+- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/746dc0dc65e71289edffaa70dd0e25ab2be886ab/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
 - On Windows or Linux, extract the entire archive. Keep the executable and its matching `.pck` together. Linux users may need to run `chmod +x Swarmbound-Linux`.
 - For the Web build, extract the archive and run `python3 -m http.server 3000 --bind 127.0.0.1` in its directory. Open [localhost:3000](http://localhost:3000) in a WebGL 2 browser. Landscape orientation works best on phones. A hardware-accelerated graphics driver is recommended.
 
@@ -28,6 +29,7 @@ Choose **Play Story** and select the first green marker. Choose the ant portrait
 | Heal or H | Spend five blue drops to restore swarm and hive health. |
 | 1x / 2x or F | Change speed. |
 | Space / Esc | Pause or resume. |
+| Android Back | Cancel an entrance selection, pause or resume a battle, or return to the previous screen. |
 | M | Toggle audio. |
 
 The colony can support 20 bugs. Defeated enemies give blue drops. On rescue missions, reach the blue ring before the timer expires. There are no flowers and the red bugs guard their territory. Beetles and other fighters can damage the red hive by entering one of its openings. In survival missions, protect your hive until time runs out. Bees also gather from water lilies, and the Water Beetle can swim over the pond. In the finale you must also defeat the Queen.
@@ -55,6 +57,17 @@ mkdir -p ../play ../../builds
 godot --headless --export-release Web
 godot --headless --export-release Linux
 godot --headless --export-release Windows
+```
+
+For Android, install the standard Godot Android release template and configure the Android SDK and Java paths in the editor. Run `godot --script tests/android.gd` with a 1280×720 graphical display for the simulated touch and Back checks. Use Android SDK Build Tools 35 or later for alignment and signing. The preset exports an unsigned intermediate. Keep the keystore outside the repository and use the same signing certificate when updating an existing installation.
+
+```sh
+godot --headless --export-release Android
+cd ../../builds
+zipalign -f -P 16 4 Swarmbound-Android-unsigned.apk aligned.apk
+apksigner sign --ks "$ANDROID_KEYSTORE" --ks-key-alias swarmbound --out Swarmbound-Android.apk aligned.apk
+apksigner verify --verbose --print-certs Swarmbound-Android.apk
+zipalign -c -P 16 4 Swarmbound-Android.apk
 ```
 
 - [colony.gd](godot/colony.gd) handles pathfinding, combat, nectar, population and objectives at 30 ticks per second.

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+ <defs>
+  <radialGradient id="pollen" cx=".46" cy=".36" r=".67">
+   <stop stop-color="#fffbd4"/><stop offset=".5" stop-color="#ffdf55"/><stop offset="1" stop-color="#ed710c"/>
+  </radialGradient>
+  <linearGradient id="shell" x2=".26" y2="1">
+   <stop stop-color="#bbfff2"/><stop offset=".46" stop-color="#46e0cf"/><stop offset="1" stop-color="#0b9487"/>
+  </linearGradient>
+ </defs>
+ <rect width="432" height="432" fill="url(#pollen)"/>
+ <g stroke="#515912" stroke-width="6" fill="#92bb1c">
+  <path d="M42 275Q149 252 233 337Q66 399 42 275Z"/>
+  <path d="M207 351Q274 251 391 244Q376 370 207 351Z"/>
+ </g>
+ <path d="M72 296L208 338L359 270" fill="none" stroke="#d0e74a" stroke-width="7"/>
+ <g stroke="#113239" stroke-width="11" stroke-linecap="round" fill="url(#shell)">
+  <path d="M180 175Q183 112 133 96M246 175Q257 112 307 92" fill="none"/>
+  <circle cx="129" cy="95" r="15"/><circle cx="308" cy="91" r="15"/>
+  <path d="M103 235C99 168 141 131 213 131C283 131 322 169 328 229C337 305 281 332 213 332C144 332 96 302 103 235Z"/>
+ </g>
+ <g stroke="#12333c" stroke-width="7" fill="#fffce1">
+  <ellipse cx="162" cy="221" rx="39" ry="47"/><ellipse cx="267" cy="221" rx="39" ry="47"/>
+ </g>
+ <g fill="#142736">
+  <ellipse cx="173" cy="226" rx="23" ry="33"/><ellipse cx="257" cy="226" rx="23" ry="33"/>
+ </g>
+ <g fill="white">
+  <circle cx="180" cy="214" r="10"/><circle cx="264" cy="214" r="10"/>
+ </g>
+ <path d="M179 278Q215 301 252 278Q218 332 179 278Z" fill="#153539" stroke="#153539" stroke-width="6" stroke-linejoin="round"/>
+</svg>

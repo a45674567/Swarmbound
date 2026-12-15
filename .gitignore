@@ -1,2 +1,7 @@
 /play/
 /godot/.godot/
+*.keystore
+*.jks
+*.p12
+*.apk
+*.idsig
