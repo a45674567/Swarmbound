@@ -608,8 +608,11 @@ func _paint():
 			_txt("Queen   %d%%"%ceili(100*u.hp/u.max_hp),garden.screen(u.p,1.6)-Vector2(0,35),20,Color("ffbdac"))
 	for f in effects:
 		var p:Vector2 = garden.screen(f.pos,.38)
+		if f.kind == "ripple":
+			overlay.draw_arc(p,4+f.age*24,0,TAU,28,Color(BLUE,.8-f.age*.8),2,true)
+			continue
 		if f.kind == "speech":
-			_txt(f.words,p-Vector2(0,35+f.age*9),19,Color(1,.97,.79,minf(1.,2.1-f.age)))
+			_txt(f.words,(p-Vector2(0,35+f.age*9)).clamp(Vector2(187,128),Vector2(1170,613)),19,Color(1,.97,.79,minf(1.,2.1-f.age)))
 			continue
 		var col := GOLD
 		if f.kind == "dew":
@@ -632,6 +635,11 @@ func _paint():
 	if pending >= 0:
 		for i in Colony.HOMES.size():
 			var p := _exit_point(i)
+			if pending == 0 and game.mode == "rescue":
+				var route := game.worker_route(i)
+				var tint := GOLD if i in [0,3] and not game._nearest_drop(Colony.HOMES[i]).is_empty() else BLUE
+				for j in range(1,route.size(),2):
+					overlay.draw_circle(garden.screen(route[j],.18),3.5,tint,true,-1,true)
 			var c := GOLD if p.distance_to(ui.get_local_mouse_position()) < 45 else Color(1,1,.9,.85)
 			overlay.draw_circle(p,22,Color("32140052"),true,-1,true)
 			overlay.draw_arc(p,14,0,TAU,24,c,2.5,true)
@@ -658,6 +666,8 @@ func _paint():
 		var hint := note if remaining > 0 else _lesson()
 		if pending >= 0:
 			hint = "Choose an arrow to hatch your "+Colony.BUGS[pending][0]+"."
+			if pending == 0 and game.mode == "rescue":
+				hint = "Gold trails lead to nectar. Blue trails lead to your friend."
 		_txt(hint,Vector2(640,578),23)
 
 func _exit_point(i:int) -> Vector2:
@@ -732,7 +742,7 @@ func _lesson() -> String:
 		tips[3] = "Tap View to follow a bug. Tap again for the overhead view."
 		tips[4] = "Tap the ground to rally fighters for six seconds."
 	if game.mode == "rescue":
-		tips[0] = "Reach the blue ring to free your friend. Ants cost nothing."
+		tips[0] = "Send ants from outer exits for nectar or middle exits for rescue."
 		tips[1] = "The red bugs guard their ground. Send a group to break through."
 	if game.mode == "attack" or game.mode == "boss":
 		tips[0] = "Send beetles through any opening on the right to damage the hive."

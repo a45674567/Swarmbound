@@ -20,14 +20,14 @@ const LEVELS = [
 	["New Paths","attack","meadow",30,4,6,9.0],
 	["Sunset Patrol","survive","dell",300,4,9,6.5],
 	["Wild at Heart","rescue","sand",4,4,15,0.0],
-	["Toadstool Trail","attack","grove",100,5,9,6.8],
+	["Toadstool Trail","attack","grove",100,5,12,8.2],
 	["The Sleeping Giant","rescue","grove",5,5,18,0.0],
 	["Full to Bursting","gather","meadow",100,6,0,8.4],
 	["Across the Water","survive","pond",360,6,12,6.4],
 	["Spotted Wings","rescue","pond",6,6,18,0.0],
 	["Last Light","attack","dusk",100,7,12,6.0],
 	["Stranded","rescue","sand",7,7,20,0.0],
-	["Queen of Thorns","boss","sand",100,8,15,6.0]
+	["Queen of Thorns","boss","sand",100,8,18,7.3]
 ]
 const HOMES = [Vector2(2.4,4.6),Vector2(2.4,7.2),Vector2(2.4,13.1),Vector2(2.4,16.5)]
 const FOES = [Vector2(30,5.0),Vector2(30,8.1),Vector2(30,12.5),Vector2(30,15.5)]
@@ -72,6 +72,8 @@ var created := 0
 var pristine := true
 var hero := false
 var rescued := 255
+var pressure := 0
+var breach_times := [[],[],[],[]]
 var chatter_at := 0.0
 
 func unlocked(k:int) -> bool:
@@ -100,19 +102,26 @@ func _init(index:int, free_play := false, strength := 1.0):
 	countdown = 32.0 if level == 0 and not free_play else 8.0
 	rng.seed = 7300 + index
 	_layout()
-	_spawn(0,1, Vector2(10.5,10.0))
+	_spawn(0,1,walkable(Vector2(10.5,10.0)))
 	if mode == "rescue":
+		# A finite supply. Only workers sent via an outer exit take the detour.
+		for spot in [Vector2(7,17), Vector2(10,16), Vector2(11,3)]:
+			drops.append({"p":walkable(spot),"owner":-1})
 		captive = {1:Vector2(23.2,10.4),4:Vector2(25,5.3),6:Vector2(26,14.2),9:Vector2(25,9.0),11:Vector2(27.1,13.4)}[index]
 		for i in range(12 + index):
 			var a := float(i)*2.39
 			var p := captive + Vector2.from_angle(a)*(1.4 + i%4*1.4)
 			if i >= 6:
 				p = Vector2(rng.randf_range(10,27),rng.randf_range(3,17))
+			if i == 6:
+				p = Vector2(13,3.5)
+			elif p.x < 13 and p.y > 12:
+				p.y = 10
 			_spawn(2 if i%3 == 0 else 0,-1,walkable(p))
 	if mode in ["attack","boss","survive"]:
 		var defenders := 4 if free_play else (4+index/4)
 		for i in defenders:
-			var sentinel := _spawn(2 if i%3 == 0 else 3,-1,Vector2(27.5,4.2+i*2.5))
+			var sentinel := _spawn(2 if i%3 == 0 else 3,-1,walkable(Vector2(27.5,3.6+i*2.2)))
 			sentinel.sentry = true
 			if not free_play:
 				sentinel.hp *= 1.3
@@ -143,6 +152,10 @@ func _layout():
 	if level >= 11:
 		plants.assign([Vector2(6,17.6),Vector2(26.8,7.1)])
 		stones.assign([Vector3(6,4,1.1),Vector3(8,8,.77),Vector3(21,3,.85),Vector3(25,14,1.18),Vector3(13,13,1.3),Vector3(15,12,1.3),Vector3(17,11,1.4),Vector3(17.2,9,.77),Vector3(17.6,7,.77),Vector3(18,5,.77),Vector3(18.2,3,.92)])
+	if mode == "boss":
+		# The flooded northern channel replaces the upper end of the old bone.
+		stones.resize(7)
+		plants.append(Vector2(8.5,11.5))
 	if mode == "rescue":
 		plants.clear()
 	paths.region = Rect2i(4,4,58,33)
@@ -165,8 +178,17 @@ func _layout():
 	for p in plants:
 		_drop(p)
 
+# Signed distance to shore shared by navigation and the rendered terrain.
+func shore(p:Vector2) -> float:
+	if mode == "boss":
+		return maxf(absf(p.x-17.4-sin(p.y*.73)*.83)-2.2,p.y-10.45)
+	if region == "pond":
+		var edge := minf(p.y-4.0-sin(p.x*.55)*1.5,16+cos(p.x*.52)*1.6-p.y)
+		return maxf(edge,maxf(4-p.x,p.x-28))
+	return 100.0
+
 func water(p:Vector2, margin := 0.0) -> bool:
-	return region == "pond" and (p.y < 4.0+sin(p.x*.55)*1.5+margin or p.y > 16.0+cos(p.x*.52)*1.6-margin) and p.x > 4.0-margin and p.x < 28+margin
+	return shore(p) < margin
 
 func walkable(p:Vector2) -> Vector2:
 	return Vector2(_cell(p))*.5
@@ -182,6 +204,8 @@ func _spawn(k:int, side:int, spot:Vector2) -> Dictionary:
 	var health:float = BUGS[k][3] * (1.0 if side == 1 else difficulty)
 	var u := {"id":spawn_id,"k":k,"team":side,"p":spot,"anchor":spot,"hp":health,"max_hp":health,"queen":false,"sentry":false,
 		"angle":0.0 if side == 1 else PI,"wait":0.0,"cargo":false,"claim":{},"dest":spot,"path":PackedVector2Array(),
+		"velocity":0.0,"bank":0.0,"wind":0.0,"strike":0,"aim":spot,"recoil":0.0,
+		"charge":0.0,"braced":false,"lane":-1,"raid":-1,"swimming":false,
 		"route_end":Vector2.ZERO,"think":0.0,"flash":0.0,"step":0.0,"moving":false}
 	units.append(u)
 	return u
@@ -214,8 +238,15 @@ func hatch(k:int) -> String:
 	spent += BUGS[k][1]
 	created += 1
 	cooldown[k] = BUGS[k][2]
-	var h:Vector2 = HOMES[exit_index if exit_index >= 0 else spawn_id%4]
+	var lane := exit_index if exit_index >= 0 else spawn_id%4
+	var h:Vector2 = HOMES[lane]
 	var new_bug := _spawn(k,1,h)
+	new_bug.lane = lane
+	if mode == "rescue" and k == 0 and lane in [0,3]:
+		var cache := _nearest_drop(h)
+		if not cache.is_empty():
+			new_bug.claim = cache
+			cache.owner = new_bug.id
 	if hero and created == 1:
 		new_bug.hero = true
 		new_bug.max_hp *= 2
@@ -253,6 +284,20 @@ func _release(u:Dictionary):
 		u.claim.owner = -1
 		u.claim = {}
 
+func _nearest_drop(p:Vector2) -> Dictionary:
+	var nearest := {}
+	var distance := INF
+	for d in drops:
+		if d.owner < 0 and d.p.distance_squared_to(p) < distance:
+			nearest = d
+			distance = d.p.distance_squared_to(p)
+	return nearest
+
+func worker_route(lane:int) -> PackedVector2Array:
+	var start:Vector2 = HOMES[lane]
+	var cache := _nearest_drop(start) if lane in [0,3] else {}
+	return paths.get_point_path(_cell(start),_cell(cache.get("p",captive)))
+
 func _forage(u:Dictionary):
 	if u.cargo:
 		u.dest = _nearest(u.p,HOMES)
@@ -265,19 +310,16 @@ func _forage(u:Dictionary):
 	if u.k == 1:
 		if u.dest not in plants:
 			u.dest = plants[rng.randi_range(0,plants.size()-1)]
-	elif u.claim.is_empty():
-		var dist := INF
-		for d in drops:
-			if d.owner < 0 and d.p.distance_to(u.p) < dist:
-				u.claim = d
-				dist = d.p.distance_to(u.p)
-		if not u.claim.is_empty():
+	else:
+		if u.claim.is_empty():
+			u.claim = _nearest_drop(u.p)
+			if u.claim.is_empty():
+				if not plants.is_empty() and (u.dest == u.p or u.dest.x < 4 or u.p.distance_to(u.dest) < .6):
+					u.dest = walkable(plants[rng.randi_range(0,plants.size()-1)])
+				return
 			u.claim.owner = u.id
-			u.dest = u.claim.p
-		else:
-			if u.dest == u.p or u.dest.x < 4 or u.p.distance_to(u.dest) < .6:
-				u.dest = walkable(plants[rng.randi_range(0,plants.size()-1)])
-			return
+		# Combat may have overwritten dest. Only collect the reserved drop.
+		u.dest = u.claim.p
 	if u.p.distance_to(u.dest) < .46:
 		if u.k == 0:
 			drops.erase(u.claim)
@@ -286,6 +328,14 @@ func _forage(u:Dictionary):
 		u.dest = _nearest(u.p,HOMES)
 		effect.emit(u.p,"pickup","")
 		_say(u,"Smells good!" if u.k == 1 else "Yummy!")
+
+const RADII = [.27,.32,.39,.32,.35,.49,.39,.37]
+const TURN = [13.,6.,7.,11.,7.,4.,7.,9.]
+const WINDUP = [.10,.12,.22,.12,.32,.29,.20,.14]
+
+func _blocked(grid:AStarGrid2D,p:Vector2) -> bool:
+	var cell := Vector2i((p*2).round())
+	return not grid.is_in_boundsv(cell) or grid.is_point_solid(cell)
 
 func _walk(u:Dictionary,dt:float):
 	var p:Vector2 = u.p
@@ -310,52 +360,108 @@ func _walk(u:Dictionary,dt:float):
 	var steer := Vector2.ZERO
 	for other in units:
 		var dist := p.distance_squared_to(other.p)
-		if dist > .00001 and dist < .45 and other.team == u.team:
-			steer += (p-other.p).normalized()*(.67-sqrt(dist))
-	delta = (delta+steer.limit_length(.8)).normalized()
-	u.angle = lerp_angle(u.angle,delta.angle(),minf(1.0,dt*14))
+		if dist > 1.1 or other.team != u.team or flying != (other.k in [1,4]) or u.id == other.id:
+			continue
+		var gap:float = RADII[u.k]+RADII[other.k]
+		if dist < gap*gap:
+			if dist < .00001:
+				steer.y += .55 if u.id > other.id else -.55
+			else:
+				steer += (p-other.p).normalized()*(gap-sqrt(dist))
+	delta = (delta+steer.limit_length(.74)).normalized()
+	var turn := angle_difference(u.angle,delta.angle())
+	u.angle = rotate_toward(u.angle,delta.angle(),dt*TURN[u.k])
+	u.bank = lerpf(u.bank,clampf(turn,-.7,.7),dt*8)
 	var speed:float = BUGS[u.k][4] * (0.84 if mode == "gather" else 1.0)
-	u.p += delta*minf(p.distance_to(aim),speed*dt)
-	u.step += speed*dt*11
-	u.moving = true
+	if u.k == 5 and u.charge > 0:
+		speed *= 2.8
+	# Brake before tight bends. Distance, rather than elapsed time, drives the feet.
+	u.velocity = move_toward(u.velocity,speed*maxf(.0,cos(turn)),dt*(3 if u.k == 5 else 8))
+	var step:Vector2 = Vector2.from_angle(u.angle)*minf(p.distance_to(aim),u.velocity*dt)
+	if not flying:
+		var grid := swimmer_paths if u.k == 7 else paths
+		if _blocked(grid,p+step):
+			step = p.direction_to(aim)*step.length()
+			if _blocked(grid,p+step):
+				u.path = PackedVector2Array()
+				u.route_end = Vector2.ZERO
+				return
+	u.p += step
+	u.step += step.length()*11
+	u.moving = step.length_squared() > .000001
+	if u.k == 7 and water(u.p) != u.swimming:
+		u.swimming = not u.swimming
+		effect.emit(u.p,"ripple","")
+
+func _impact(u:Dictionary,reach:float):
+	var target:int = u.strike
+	u.strike = 0
+	u.recoil = .17
+	for rival in units:
+		if rival.id != target or rival.hp <= 0 or u.p.distance_to(rival.p) > reach+.42:
+			continue
+		var hit:int = BUGS[u.k][5] * (2 if u.get("hero",false) else 1)
+		rival.hp -= maxi(1,hit-2) if rival.braced else hit
+		rival.flash = .14
+		if u.k == 5 and u.charge > 0 and not rival.queen and not rival.braced and rival.k not in [1,4]:
+			var pushed:Vector2 = rival.p+u.p.direction_to(rival.p)*.45
+			if not _blocked(paths,pushed):
+				rival.p = pushed
+		u.charge = 0
+		effect.emit(rival.p,"hit","")
+		if rival.hp <= 0:
+			_release(rival)
+			if u.team == 1:
+				dew += 1
+				defeated += 1
+				_say(u,"One down!")
+				if rival.queen:
+					queen_alive = false
+			else:
+				lost += 1
+			effect.emit(rival.p,"dew" if u.team == 1 else "lost","+1" if u.team == 1 else "")
+		return
 
 func _brain(u:Dictionary,dt:float):
 	u.moving = false
 	u.flash = maxf(0,u.flash-dt)
 	u.wait -= dt
 	var ally:bool = u.team == 1
-	var gatherer:bool = ally and u.k < 2 and not plants.is_empty()
+	var gatherer:bool = ally and u.k < 2 and (not plants.is_empty() or u.cargo or not u.claim.is_empty())
 	var guard:bool = not ally and (mode == "rescue" or u.queen or u.sentry)
 	var reach := 3.0 if u.k == 4 else (.98 if u.queen else .72)
+	u.recoil = maxf(0,u.recoil-dt)
+	u.charge = maxf(0,u.charge-dt)
+	if u.strike:
+		u.wind -= dt
+		if u.wind <= 0:
+			_impact(u,reach)
+		return
+	if mode == "rescue" and ally and created == 0 and order_time <= 0:
+		return
+	u.braced = false
 	var radius := .83 if gatherer else (4.15 if guard else (7.2 if u.k == 6 else 4.6))
 	var rival:Dictionary = {}
 	if u.k != 1 and not u.cargo:
 		for b in units:
 			if b.team != u.team and b.hp > 0 and not (b.k == 1 and u.k != 4):
 				var d:float = u.p.distance_to(b.p)
-				if d < radius:
+				if d < radius and (u.k in [1,4,7] or not water(b.p)):
 					radius = d
 					rival = b
 	if not rival.is_empty() and (u.k in [1,4,7] or not water(rival.p)):
 		u.dest = rival.p
+		if u.k == 5 and u.charge <= 0 and radius > 1.25 and radius < 2.55 and u.wait <= 0:
+			u.charge = 1.25
 		if radius <= reach:
 			u.angle = u.p.angle_to_point(rival.p)
+			u.velocity = 0
+			u.braced = u.k == 6
 			if u.wait <= 0:
 				u.wait = .94
-				rival.hp -= BUGS[u.k][5] * (2 if u.get("hero",false) else 1)
-				rival.flash = .14
-				effect.emit(rival.p,"hit","")
-				if rival.hp <= 0:
-					_release(rival)
-					if ally:
-						dew += 1
-						defeated += 1
-						_say(u,"One down!")
-						if rival.queen:
-							queen_alive = false
-					if not ally:
-						lost += 1
-					effect.emit(rival.p,"dew" if ally else "lost","+1" if ally else "")
+				u.wind = WINDUP[u.k]
+				u.strike = rival.id
+				u.aim = rival.p
 			return
 	elif gatherer:
 		_forage(u)
@@ -366,13 +472,19 @@ func _brain(u:Dictionary,dt:float):
 	elif ally and mode == "rescue":
 		u.dest = captive
 	elif ally and (u.k == 6 or mode in ["survive","gather"]):
-		u.dest = Vector2(7.0+(u.id%4)*1.4,4.0+(u.id*5%13))
+		u.dest = walkable(Vector2(7.0+(u.id%4)*1.4,4.0+(u.id*5%13)))
 	else:
-		if (u.dest.x > 3.0 and not ally) or (u.dest.x < 29.0 and ally):
-			u.dest = (FOES if ally else HOMES)[(u.id*3+wave)%4]
+		if u.raid < 0:
+			u.raid = u.lane if ally and u.lane >= 0 else (u.id*3+wave)%4
+		u.dest = (FOES if ally else HOMES)[u.raid]
 		if u.dest.distance_to(u.p) < .55:
 			if ally:
 				enemy_hp = maxi(0,enemy_hp-BUGS[u.k][6])
+				var times:Array = breach_times[u.raid]
+				times.append(elapsed)
+				while elapsed-times.front() > 8:
+					times.pop_front()
+				pressure = maxi(pressure,times.size())
 			else:
 				pristine = false
 				hp = maxi(0,hp-maxi(8,BUGS[u.k][6]))
@@ -401,7 +513,16 @@ func tick(dt:float):
 			var k:int = [0,0,2,0,3,2,0,4,2,5][(wave-1)%10]
 			if level < 4 and not skirmish:
 				k = 2 if wave%5==0 else (3 if level == 3 and wave%2==0 else 0)
-			_spawn(k,-1,FOES[(wave*3)%4])
+			var lane := (wave*3)%4
+			if mode in ["survive","boss"] and wave%5 == 0:
+				# Pair a diversion with a push towards the least defended exit.
+				var coverage := [0,0,0,0]
+				for defender in units:
+					if defender.team == 1 and defender.k >= 2:
+						coverage[HOMES.find(_nearest(defender.p,HOMES))] += 1
+				lane = coverage.find(coverage.min())
+			var raider := _spawn(k,-1,FOES[lane])
+			raider.raid = lane
 			if (mode in ["survive","boss"] or skirmish or level >= 5) and wave%5 == 0:
 				_spawn(3,-1,FOES[wave%4])
 	for u in units:

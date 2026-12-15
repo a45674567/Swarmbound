@@ -128,6 +128,8 @@ func _ball(key:String, pos:Vector3, scale3:Vector3, tint:Color, rot := Basis.IDE
 
 func _rod(key:String,a:Vector3,b:Vector3,w:float,c:Color):
 	var axis := b-a
+	if axis.length_squared() < .0000001:
+		return
 	_ball(key,(a+b)*.5,Vector3(w,axis.length()*.55,w),c,Basis(Quaternion(UP,axis.normalized())))
 
 func _height(p:Vector2) -> float:
@@ -138,10 +140,8 @@ func _height(p:Vector2) -> float:
 		var d := p.distance_squared_to(Vector2(st.x,st.y))/(st.z*st.z)
 		if d < 3.61:
 			base += .5*(1.0-smoothstep(.06,3.61,d))
-	if game.region == "pond":
-		var edge := minf(p.y-4.0-sin(p.x*.55)*1.5,16+cos(p.x*.52)*1.6-p.y)
-		var side := maxf(4-p.x,p.x-28)
-		var shore := maxf(edge,side)
+	if game.region == "pond" or game.mode == "boss":
+		var shore:float = game.shore(p)
 		return lerpf(-.56,maxf(base,-.105),smoothstep(-.54,.21,shore))
 	return base
 
@@ -259,7 +259,7 @@ func _rock(p:Vector2, size3:Vector3):
 	_ball("grit",_at(p,-.02),size3,color,Basis(UP,rng.randf_range(-PI,PI))*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3)))
 
 func _pond():
-	for j in 32:
+	for j in (0 if game.mode == "boss" else 32):
 		var x := rng.randf_range(4.2,27.8)
 		var p := Vector2(x,4.1+sin(x*.55)*1.5 if j%2 else 15.9+cos(x*.52)*1.6)
 		_rock(p,Vector3(.56,.29,.46))
@@ -324,7 +324,7 @@ func build(colony:Colony, animate:bool):
 		var p := Vector2(st.x,st.y)
 		_rock(p,Vector3(.76,.39,.68)*st.z)
 		if game.level >= 11 and i >= 4:
-			if i == 6:
+			if i == 6 and game.mode != "boss":
 				var a := _at(Vector2(17,11),.25)
 				var b := _at(Vector2(18.2,3),.27)
 				_rod("garden",a,b,.54,Color("c79565"))
@@ -393,7 +393,7 @@ func build(colony:Colony, animate:bool):
 	for i in 86:
 		var p := Vector2(rng.randf_range(1,31),rng.randf_range(0,20))
 		_rock(p,Vector3(.14,.09,.12)*rng.randf_range(.18,.96))
-	if game.region == "pond":
+	if game.region == "pond" or game.mode == "boss":
 		_pond()
 	blades.generate_normals()
 	_surface(blades.commit(),_material())
@@ -418,6 +418,24 @@ func _bug(u:Dictionary):
 	var o := _at(u.p,high+size3*(.205+.021*sin(u.step)))
 	if game.water(u.p) and k in [1,4,7]:
 		o.y = -.12+high
+	var strike:float = u.get("wind",0.0)/Colony.WINDUP[k]
+	var recoil:float = u.get("recoil",0.0)/.17
+	var lean:float = sin(strike*PI)*.12
+	if fly:
+		facing *= Basis(Vector3.RIGHT,u.get("bank",0.0)*.65)
+		if k == 1:
+			o.y += .48*smoothstep(.3,2.3,u.p.distance_to(u.get("dest",u.p)))
+	elif u.get("swimming",false):
+		o.y += sin(u.step)*.04
+	else:
+		var axis := Vector2.from_angle(u.angle)*.21
+		var slope := (_height(u.p+axis)-_height(u.p-axis))/.42
+		facing *= Basis(Vector3.BACK,clampf(slope,-.36,.36)+lean-.22*recoil)
+		if u.get("charge",0.0)>0:
+			facing *= Basis(Vector3.BACK,-.19)
+		if u.get("braced",false):
+			o.y -= .065
+	o += facing.x*(.17*recoil-lean)
 	var abc := Transform3D(facing.scaled(Vector3.ONE*size3),o)
 	_ball("bugs",abc*Vector3(.24,.042,0),Vector3(.176,.159,.18)*size3,shell,facing)
 	_ball("bugs",o,Vector3(.164,.132,.122)*size3,dark,facing)
@@ -433,6 +451,9 @@ func _bug(u:Dictionary):
 			var phase:float = u.step+j*PI+sign_z*PI*.5
 			var dx:float = sin(phase)*.074 if u.moving else 0
 			var dy:float = maxf(0,cos(phase))*.086 if u.moving else 0
+			if u.get("swimming",false):
+				dx = sin(phase)*.2
+				dy = .075
 			var knee := Vector3(.19*(j-1)+dx,.012,sign_z*.243)
 			var toe := Vector3(.29*(j-1)+dx,dy-.203,sign_z*.33)
 			_rod("feet",abc*Vector3(.11*(j-1),-.043,sign_z*.04),abc*knee,.026*size3,dark)
@@ -454,10 +475,18 @@ func _bug(u:Dictionary):
 			_ball("bugs",tip,Vector3.ONE*.068,CREAM)
 			for side in [-1,1]:
 				_ball("bugs",abc*Vector3(-.13+.13*j,.23,.14*side),Vector3.ONE*.084,YELLOW)
+	if u.get("strike",0) and k == 4:
+		var progress := 1.0-strike
+		var shot := o.lerp(_at(u.aim,.26),progress)+UP*sin(progress*PI)*.39
+		_rod("bugs",shot,shot.lerp(o,.24),.052,YELLOW)
+		_ball("bugs",shot,Vector3.ONE*.105,CREAM)
 	if fly:
 		for x in [-.32,-.18]:
 			_ball("bugs",abc*Vector3(x,.03,0),Vector3(.044,.174,.173)*size3,INK,facing)
-	if k == 5 or k == 3:
+	if k == 5:
+		_rod("bugs",abc*Vector3(.36,.05,0),abc*Vector3(.59,.12,0),.076*size3,INK)
+		_rod("bugs",abc*Vector3(.59,.12,0),abc*Vector3(.68,.31,0),.058*size3,CREAM)
+	if k == 3:
 		_rod("bugs",abc*Vector3(.24,.08,0),abc*Vector3(.51,.35,0),.059*size3,CREAM)
 	if u.get("cargo",false):
 		_ball("bugs",abc*Vector3(-.16,.308,0),Vector3.ONE*.151*size3,YELLOW)
