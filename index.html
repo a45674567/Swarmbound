@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#092524">
+<title>Swarmbound • The Honeywood Campaign</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+  <linearGradient id="metal" x2="0.3" y2="1"><stop stop-color="#fff"/><stop offset=".54" stop-color="#d6f6ff"/><stop offset=".56" stop-color="#89acca"/><stop offset="1" stop-color="#dbe7ea"/></linearGradient>
+  <linearGradient id="amber" x2="0" y2="1"><stop stop-color="#fffcaa"/><stop offset=".5" stop-color="#ffc637"/><stop offset="1" stop-color="#c36411"/></linearGradient>
+  <linearGradient id="paper" x2=".5" y2="1"><stop stop-color="#ffffd7"/><stop offset="1" stop-color="#eab561"/></linearGradient>
+  <symbol id="map" viewBox="0 0 64 64">
+    <g transform="rotate(-10 32 32)" stroke-linejoin="round">
+    <path fill="url(#paper)" stroke="#612d0b" stroke-width="4" d="M3 52L7 13l17-5 16 7 17-5 4 41-18 5-19-7Z"/>
+    <path fill="#b57232" opacity=".58" d="M24 10l16 7 3 37-19-7Z"/>
+    <path stroke="#fff3bd" d="M8 15l16-5 16 7 16-5M24 10v36M40 17l3 37" fill="none" stroke-width="2"/>
+    <path d="M13 41C30 33 16 17 31 26S29 48 49 35" stroke="#813c20" stroke-dasharray="3 5" stroke-linecap="round" stroke-width="3" fill="none"/>
+    <path fill="#77a733" d="M10 27l6-10 4 9h-3l3 4h-12l5-4Zm37 15 8-3 2 8-11 4Z"/>
+    <path d="M44 21l10 11m-10 0 10-11" stroke="#ba3016" stroke-width="4" stroke-linecap="round"/>
+    <circle fill="#b63a0c" cx="13" cy="41" r="3.7"/>
+    </g>
+  </symbol>
+  <g id="blade" stroke="#422314" stroke-width="2.3" stroke-linejoin="round">
+    <path d="M9 55L26 38" stroke="#50220f" stroke-width="7"/><path d="M10 54L26 38" stroke="#a54a22" stroke-width="4"/>
+    <path fill="url(#metal)" d="M15 39L45 8l15-5-4 15-31 31Z"/>
+    <path d="M20 44L57 6 45 10 17 39Z" fill="white" stroke="none"/>
+    <path fill="url(#amber)" d="M10 38l3-6q13 5 19 19l-6 3-5-9Z"/>
+    <circle fill="url(#amber)" cx="9" cy="55" r="5"/>
+  </g>
+  <symbol id="swords" viewBox="0 0 64 64"><use href="#blade" transform="translate(64 0) scale(-1 1)"/><use href="#blade"/></symbol>
+  <symbol id="book" viewBox="0 0 64 64">
+    <g stroke="#401d08" stroke-width="2.4" stroke-linejoin="round" transform="rotate(-13 32 32)">
+    <path fill="#743516" d="M10 10Q10 4 18 4H54V58H15Q9 58 9 52Z"/>
+    <path fill="url(#paper)" d="M52 48v7H15q-7-2 0-7Z"/>
+    <rect x="9" y="4" width="46" height="44" rx="4" fill="#ad5426"/>
+    <rect x="18" y="7" width="34" height="38" rx="2" fill="#784025" stroke="#f5b342" stroke-width="2"/>
+    <path fill="#f8b535" stroke="none" d="M9 10h8v5H9zM9 37h8v5H9zM45 6l9 9V6ZM54 37l-9 9h9Z"/>
+    <path d="M26 32Q20 16 46 15Q45 36 29 34" fill="#abd93a" stroke="#e6fa8b" stroke-width="1.6"/>
+    <path d="M23 38L39 22" stroke="#48721e"/>
+    <path d="M32 51v11l5-4 5 4V51" stroke="none" fill="#ed3830"/>
+    </g>
+  </symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path fill="currentColor" d="M2 9h4l6-5v16l-6-5H2Z"/><path d="M15 8q4 4 0 8M18 5q7 7 0 14"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path fill="currentColor" d="M2 9h4l6-5v16l-6-5H2Z"/><path d="M16 9l6 6m-6 0 6-6"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path fill="currentColor" stroke-width="1" fill-rule="evenodd" d="M10 2h4l.6 3 2 .85 2.55-1.58 2.7 3-1.88 2.42.57 2.2 2.46 1-.8 3.8-3.05.04-1.42 1.8.63 2.64-3.73 1.41L13 20h-2l-1.72 2.44-3.6-1.5.6-2.55-1.45-1.78-3-.2L1 12.6l2.7-.98.6-2.1L2.43 7 5.2 4.13l2.36 1.7 1.9-.8ZM12 8a4 4 0 1 0 .01 8A4 4 0 0 0 12 8"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" stroke-width="2.8"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" stroke-width="3"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="5"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5" fill="url(#amber)"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
+</defs></svg>
+<main id="home">
+  <div class="forest"></div>
+  <div id="dust" aria-hidden="true"></div>
+  <div class="menu">
+    <h1><img src="assets/logo.webp" alt="Swarmbound"></h1>
+    <nav aria-label="Main menu">
+      <button class="big honey" data-action="campaign"><svg><use href="#map"/></svg>Campaign</button>
+      <button class="big" data-action="skirmish"><svg><use href="#swords"/></svg>Skirmish</button>
+      <button class="big" data-action="guide"><svg><use href="#book"/></svg>Field Guide</button>
+    </nav>
+  </div>
+  <div id="tools" class="row"></div>
+</main>
+<main id="battle" hidden>
+  <canvas id="world" aria-hidden="true"></canvas>
+  <canvas id="field" aria-label="Three paths to the enemy nest. Press Q, W or E to deploy on a path."></canvas>
+  <div class="hud">
+    <div class="resource panel"><span class="sprite drop"></span><span id="count"></span><small id="income"></small></div>
+    <div class="mission"><span id="levelName"></span><small id="time"></small></div>
+    <div class="row" id="controls"></div>
+  </div>
+  <div id="hint"></div>
+  <div id="deck"></div>
+</main>
+<dialog id="modal"></dialog>
+<script src="simulation.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="world.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
