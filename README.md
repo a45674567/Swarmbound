@@ -1,6 +1,6 @@
 # Swarmbound · Godot 4
 
-Lead a colony of tiny blue ants through a garden of giant daisies. Collect nectar, rescue new species and hold off the red hive across 12 missions. Skirmish opens all seven species, six environments and three difficulty settings from the start.
+Lead a colony of tiny blue ants through a garden of giant daisies. Collect nectar, rescue new species and hold off the red hive across 13 missions. Skirmish opens all eight species, six environments and three difficulty settings from the start.
 
 ![Swarmbound title screen](docs/godot-title.jpg)
 
@@ -11,7 +11,7 @@ Open [the Godot project](godot/project.godot) in **Godot 4.7.2** and press **F5*
 - On Windows or Linux, extract the entire archive. Keep the executable and its matching `.pck` together. Linux users may need to run `chmod +x Swarmbound-Linux`.
 - For the Web build, extract the archive and run `python3 -m http.server 3000 --bind 127.0.0.1` in its directory. Open [localhost:3000](http://localhost:3000) in a WebGL 2 browser. Landscape orientation works best on phones. A hardware-accelerated graphics driver is recommended.
 
-Choose **Play Story** and select the first green marker. Click the ant portrait whenever its timer clears to hatch another free worker. Ants bring loose nectar to the closest hive opening. Bees cost three nectar and fly directly to flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
+Choose **Play Story** and select the first green marker. Choose the ant portrait and click one of the four arrows by the left hive. Each free worker uses the entrance you picked. Ants bring loose nectar to the closest hive opening. Bees cost two nectar and fly directly to flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
 
 ![Opening camera move](docs/godot-intro.jpg)
 
@@ -19,7 +19,8 @@ Choose **Play Story** and select the first green marker. Click the ant portrait 
 
 | Input | Action |
 | --- | --- |
-| Portrait or 1–7 | Hatch an insect. Each species has a separate cooldown. |
+| Portrait, then entrance arrow | Hatch at that opening. Each species has a separate cooldown. |
+| Double tap a portrait or press 1–8 | Hatch at an automatic exit. |
 | Click or tap the ground | Rally fighters for six seconds. Workers keep gathering. |
 | Right mouse drag | Inspect and orbit a point. Release to return. |
 | Wheel | Zoom at the pointer. |
@@ -29,7 +30,11 @@ Choose **Play Story** and select the first green marker. Click the ant portrait 
 | Space / Esc | Pause or resume. |
 | M | Toggle audio. |
 
-The colony can support 20 bugs. Defeated enemies give blue drops. On rescue missions, reach the blue ring before the timer expires. There are no flowers and the red bugs guard their territory. Beetles and other fighters can damage the red hive by entering one of its openings. In survival missions, you can win early by destroying that hive. In the finale you must also defeat the Queen.
+The colony can support 20 bugs. Defeated enemies give blue drops. On rescue missions, reach the blue ring before the timer expires. There are no flowers and the red bugs guard their territory. Beetles and other fighters can damage the red hive by entering one of its openings. In survival missions, protect your hive until time runs out. Bees also gather from water lilies, and the Water Beetle can swim over the pond. In the finale you must also defeat the Queen.
+
+After the first victory, the map offers both a rescue and an attack. A rescue adds a species to your colony, including on previous maps. The late battles are much easier if you bring the rescued fighters. You can replay cleared missions for a flawless medal by keeping your hive undamaged. Each campaign win adds one essence per defeated enemy and ten more for a flawless victory. At 1,000 essence the first bug you hatch in each story mission has double health and attack. **Status** shows your progress.
+
+![The choice after the first mission](docs/godot-branch.jpg)
 
 Progress and preferences are saved locally in `user://garden.cfg`. Web and native installations have separate saves. The opening camera moves can be disabled in Options.
 
@@ -43,6 +48,7 @@ The Godot project is self-contained under [godot/](godot/). It uses the Compatib
 cd godot
 godot --headless --import
 godot --headless --script tests/rules.gd
+godot --headless --script tests/profile.gd
 godot --headless --script tests/campaign.gd
 godot --headless --script tests/controls.gd
 mkdir -p ../play ../../builds
@@ -53,9 +59,10 @@ godot --headless --export-release Windows
 
 - [colony.gd](godot/colony.gd) handles pathfinding, combat, nectar, population and objectives at 30 ticks per second.
 - [garden.gd](godot/garden.gd) builds terrain, plants, animated insects and the camera.
+- [profile.gd](godot/profile.gd) tracks branches, rescues, essence and medals, and imports saves from 0.2.
 - [main.gd](godot/main.gd) handles menus, input, saving, sound and mission feedback.
 - The original [JavaScript prototype](docs/legacy.md) remains available separately in the repository root. Its controls, levels and saves are different.
 
-Swarmbound is an independent adaptation inspired by the supplied BugBits playthrough. The illustrations, models and sounds were made for this project. The campaign, balance, rally and healing mechanics are Swarmbound's own. The reference footage is excluded. Development used the [GameDev Agent Skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) collection.
+Swarmbound is an independent adaptation inspired by the supplied BugBits playthrough. The illustrations, models and sounds were made for this project. See the [walkthrough comparison](docs/walkthrough.md) for the reference timestamps, test results and differences in missions, art and controls. The reference footage is excluded. Development used the [GameDev Agent Skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) collection.
 
 Godot is available under the [MIT license](https://godotengine.org/license/). Lilita One and Nunito are distributed under the SIL Open Font License. See [Lilita One](godot/art/Lilita-OFL.txt) and [Nunito](godot/art/Nunito-OFL.txt).

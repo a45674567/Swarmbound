@@ -4,7 +4,7 @@ extends Node3D
 const MID := Vector2(16,10)
 const UP := Vector3.UP
 const YELLOW := Color(1.55,.85,.12)
-const SKY := Color(.50,.92,1.05)
+const SKY := Color(.68,.99,1.18)
 const RED := Color("ed3726")
 const INK := Color("291831")
 const CREAM := Color("fff2bf")
@@ -25,6 +25,7 @@ var orbit := 0.0
 var intro := 0.0
 var follow := false
 var night := false
+const INTRO := 4.6
 
 func _ready():
 	$Environment.environment = env
@@ -48,16 +49,20 @@ func reset_camera():
 	_camera()
 
 func _camera():
-	var t := clampf(intro/2.4,0,1)
-	var amount := smoothstep(.03,.76,t)
+	var t := clampf(intro/INTRO,0,1)
+	var amount := smoothstep(.06,.69,t)
 	var z := lerpf(zoom,4.05,amount)
 	var focus := target.lerp(Vector2(10.5,10),amount)
 	if follow and not game.units.is_empty():
 		focus = game.units[0].p
-	var center := Vector3(focus.x,lerpf(.0,.42,amount),focus.y)
+	if intro > 0 and game.mode != "gather":
+		var destination := game.captive if game.mode == "rescue" else Vector2(26,9)
+		focus = MID.lerp(destination,amount)
+		z = lerpf(zoom,2.8,amount)
+	var center := Vector3(focus.x,(_height(focus)+.37)*amount if amount > 0.0 else 0.0,focus.y)
 	var pitch := lerpf(1.12,.49,clampf((z-1)/2.8,0,1))
 	camera.size = 18/z
-	var azimuth := orbit+amount*.41
+	var azimuth := orbit+amount*(.21+.38*t)
 	camera.position = center+Vector3(sin(azimuth)*cos(pitch),sin(pitch),cos(azimuth)*cos(pitch))*36
 	camera.look_at(center)
 	env.fog_enabled = z > 1.05
@@ -89,7 +94,7 @@ func _material(shiny := false) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
-	mat.roughness = .31 if shiny else .88
+	mat.roughness = .31 if shiny else .79
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 
@@ -126,7 +131,13 @@ func _rod(key:String,a:Vector3,b:Vector3,w:float,c:Color):
 	_ball(key,(a+b)*.5,Vector3(w,axis.length()*.55,w),c,Basis(Quaternion(UP,axis.normalized())))
 
 func _height(p:Vector2) -> float:
-	var base := noise.get_noise_2dv(p)*.34 + noise.get_noise_2dv(p*4)*.04
+	var base := noise.get_noise_2dv(p*.56)*.67 + noise.get_noise_2dv(p*3)*.037
+	# Broad furrows and slightly raised shoulders where plants take root.
+	base += sin(p.y*1.6+sin(p.x*.58))*.17
+	for st in game.stones:
+		var d := p.distance_squared_to(Vector2(st.x,st.y))/(st.z*st.z)
+		if d < 3.61:
+			base += .5*(1.0-smoothstep(.06,3.61,d))
 	if game.region == "pond":
 		var edge := minf(p.y-4.0-sin(p.x*.55)*1.5,16+cos(p.x*.52)*1.6-p.y)
 		var side := maxf(4-p.x,p.x-28)
@@ -147,29 +158,33 @@ func _surface(mesh:Mesh, material:Material):
 func _soil():
 	var dirt := SurfaceTool.new()
 	dirt.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var base := Color("a0623c")
+	var base := Color("945e35")
 	if game.region == "sand":
-		base = Color("c88549")
+		base = Color("b0885e")
 	if game.region == "grove":
-		base = Color("985339")
+		base = Color("623720")
+	if game.level == 3 and not game.skirmish:
+		base = Color("904023")
 	var entrances := Colony.HOMES + ([] if game.mode == "rescue" else Colony.FOES)
 	var width := 174
 	for j in 126:
 		for i in width:
 			var p := Vector2(i*.25-5.6,j*.25-5.6)
-			var shade := .96 + noise.get_noise_2dv(p*.65)*.20 + noise.get_noise_2dv(p*5)*.075 + rng.randf_range(-.025,.025)
+			var shade := .96 + noise.get_noise_2dv(p*.57)*.17 + noise.get_noise_2dv(p*5)*.047 + rng.randf_range(-.013,.013)
 			var height := _height(p)
+			if game.region == "sand":
+				shade = lerpf(shade,.93,.45)
 			for stone in game.stones:
 				var d := p.distance_to(Vector2(stone.x,stone.y))/stone.z
-				if d < 2.1:
-					shade *= lerpf(.49,1,smoothstep(0,2.1,d))
-					height += .42*(1-smoothstep(.1,1.5,d))
+				if d < 2.6:
+					shade *= lerpf(.45,1,smoothstep(.28,2.6,d))
+			shade *= .85+.15*smoothstep(-.44,.27,height)
 			for e in entrances:
 				var d:float = ((p-e)*Vector2(.82,1)).length()
 				if d < 1.65:
 					shade *= lerpf(.055,1,smoothstep(.33,1.65,d))
-					height -= .67*(1-smoothstep(.3,1.55,d))
-			shade *= 1.0-.42*smoothstep(12,17,absf(p.x-16))
+					height -= .72*(1-smoothstep(.3,1.55,d))
+			shade *= 1.0-.37*smoothstep(11,17,absf(p.x-16))
 			dirt.set_color(base*shade)
 			dirt.add_vertex(Vector3(p.x,height,p.y))
 			if i > 0 and j > 0:
@@ -181,29 +196,33 @@ func _soil():
 
 func _grass(p:Vector2, s:float, wide := false):
 	var base := _at(p,-.08)
-	var green := Color("9cbb25") if not wide else Color("71a328")
+	var green := Color("a2aa20") if not wide else Color("659324")
 	if game.region == "sand":
 		green = Color("c99838")
-	for i in (7 if wide else 12):
+	for i in (5 if wide else 9):
 		var angle := TAU*i/9 + rng.randf_range(-.4,.4)
 		var dir := Vector3(cos(angle),0,sin(angle))
 		var side := dir.cross(UP)
-		var length := rng.randf_range(.98,1.84)*s
-		var lean := rng.randf_range(.32,1.14) if not wide else 1.12
+		var length := rng.randf_range(1.1,1.84)*s
+		var lean := rng.randf_range(.76,1.52) if not wide else 1.12
 		var root := base + dir*rng.randf_range(.0,.36)*s
-		var color := green.lerp(Color("dbcb52"),rng.randf_range(.0,.49))
+		var color := green.lerp(Color("dbcb52"),rng.randf_range(.0,.44))
 		var last:Array[Vector3] = []
-		for j in 6:
-			var f := j/5.0
+		var bend := rng.randf_range(-.46,.46)
+		var count := 16 if wide else 6
+		for j in count:
+			var f := j/float(count-1)
 			var pt := root + (dir*(.26*f+.74*f*f)*lean+UP*f*(1.48-.62*f*lean))*length
 			if wide:
 				pt = root + (dir*(f*1.25)+UP*(sin(f*2.28)*.36))*length
-			var w:float = length*(.088*(1.03-f) if not wide else [.024,.135,.13,.26,.17,.009][j])
-			var row:Array[Vector3] = [pt-side*w,pt+UP*w*.51-dir*w*.34,pt+side*w]
+			pt += side*bend*f*f*length
+			var w:float = length*(.093*(1.03-f*f) if not wide else [.014,.022,.039,.102,.054,.137,.065,.171,.085,.2,.119,.252,.214,.142,.07,.002][j])
+			var tip := dir*w*.56 if wide and j < 11 and j%2 else Vector3.ZERO
+			var row:Array[Vector3] = [pt-side*w-tip,pt+UP*w*.29-dir*w*.16,pt+side*w-tip]
 			if j:
 				for k in [0,1]:
 					for vertex in [last[k],last[k+1],row[k],row[k],last[k+1],row[k+1]]:
-						blades.set_color(color*(.53+f*.62)*(.87 if k else 1.0))
+						blades.set_color(color*(.44+f*.78)*(.86 if k else 1.0))
 						blades.add_vertex(vertex)
 			last = row
 
@@ -211,51 +230,56 @@ func _daisy(p:Vector2,s:float,petal:Color):
 	var a := _at(p)
 	var b := a+Vector3(.14,1.38,-.06)*s
 	_rod("garden",a-UP*.16,b,.071*s,Color("82a420"))
-	for i in 16:
-		var angle := TAU*i/16
+	for i in 13:
+		var angle := TAU*i/13
 		var dir := Vector3(cos(angle),0,sin(angle))
 		var radius := rng.randf_range(.57,.69)
-		var center := b + dir*(.92+radius*.16)*s + UP*(i%2*.08-.13)*s
+		var center := b + dir*(.88+radius*.16)*s + UP*(i%2*.08-.13)*s
 		var facing := Basis(UP,-angle)*Basis(Vector3.BACK,rng.randf_range(-.38,.07))
-		_ball("garden",center,Vector3(radius,.088,.215)*s,petal,facing)
-	_ball("garden",b,Vector3(.52,.31,.52)*s,Color("fcb31b"))
+		_ball("garden",center,Vector3(radius,.102,.237)*s,petal,facing)
+	_ball("garden",b,Vector3(.52,.31,.52)*s,Color("ffbd1b"))
 	if s > .4:
-		for i in 65:
+		for i in 46:
 			var dir := Vector3(cos(i*2.4),0,sin(i*2.4))
-			var pt := b+(dir*sqrt(i/65.0)*.48 + UP*sqrt(1-i/70.0)*.29)*s
+			var pt := b+(dir*sqrt(i/46.0)*.48 + UP*sqrt(1-i/49.0)*.29)*s
 			_ball("grit",pt,Vector3.ONE*rng.randf_range(.045,.079)*s,Color("ffce26") if i%3 else Color("f89c0f"))
 
 func _mushroom(p:Vector2,s:float):
 	var b := _at(p)
 	_ball("garden",b+UP*.68*s,Vector3(.39,.92,.39)*s,CREAM)
-	_ball("garden",b+UP*1.58*s,Vector3(1.32,.73,1.32)*s,Color("d32d15"))
+	_ball("garden",b+UP*1.58*s,Vector3(1.32,.73,1.32)*s,Color("cd2d0c"))
 	_ball("garden",b+UP*1.26*s,Vector3(1.17,.42,1.17)*s,Color("ffcc95"))
 	for i in 22:
 		var r := sqrt(i/23.0)
 		var pt := Vector3(cos(i*2.4)*r*1.29,1.58+.73*sqrt(1-r*r),sin(i*2.4)*r*1.29)
-		_ball("garden",b+pt*s,Vector3.ONE*rng.randf_range(.065,.17)*s,CREAM)
+		_ball("garden",b+pt*s,Vector3.ONE*rng.randf_range(.044,.112)*s,CREAM)
 
 func _rock(p:Vector2, size3:Vector3):
 	var color := Color("997354").lerp(Color("cc9b78"),rng.randf())
 	_ball("grit",_at(p,-.02),size3,color,Basis(UP,rng.randf_range(-PI,PI))*Basis(Vector3.RIGHT,rng.randf_range(-.3,.3)))
 
 func _pond():
-	for j in 27:
+	for j in 32:
 		var x := rng.randf_range(4.2,27.8)
 		var p := Vector2(x,4.1+sin(x*.55)*1.5 if j%2 else 15.9+cos(x*.52)*1.6)
 		_rock(p,Vector3(.56,.29,.46))
 		_grass(p,.79,j%3 == 0)
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(26,24)
+	plane.size = Vector2(24,24)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://art/water.gdshader")
 	_surface(plane,mat).position = Vector3(16,-.21,10)
-	for i in 50:
+	for i in 68:
 		var p := Vector2(rng.randf_range(4.6,27.4),rng.randf_range(0,20))
 		if game.water(p,-.7):
-			_ball("garden",Vector3(p.x,-.155,p.y),Vector3(.83,.055,.78),Color("6d9932"))
-			if i%2:
-				_daisy(p,.46,Color("ff9dc3"))
+			var mid := Vector3(p.x,-.145,p.y)
+			var size := rng.randf_range(.6,1.13)
+			for j in 15:
+				var a := j*TAU/16.0+i
+				var pos := mid+Vector3(cos(a),.0,sin(a))*size*.46
+				_ball("garden",pos,Vector3(.52,.055,.21)*size,Color("5e9d43") if j%2 else Color("65a849"),Basis(UP,-a))
+			if i%5 == 1:
+				_daisy(p,.5,Color("f3fcff"))
 
 func build(colony:Colony, animate:bool):
 	if scene:
@@ -266,29 +290,51 @@ func build(colony:Colony, animate:bool):
 	rng.seed = 310 + game.level
 	night = game.mode == "rescue" or game.region == "dusk"
 	sun.light_color = Color("c2b4ff") if night else Color("fff1d2")
-	sun.light_energy = .51 if night else .72
+	if game.region == "sand" and night:
+		sun.light_color = Color("8b90e3")
+	sun.light_energy = .58 if night else .79
+	sun.rotation_degrees = Vector3(-39,147,0)
 	env.ambient_light_color = Color("c4b2ff") if night else Color("ffedde")
-	env.ambient_light_energy = .32 if night else .42
+	env.ambient_light_energy = .32 if night else .36
 	reset_camera()
-	intro = 2.4 if animate else 0
-	_batch("garden",2700,12)
-	_batch("grit",2300,6)
-	_batch("bugs",1200,14,true)
+	intro = INTRO if animate else 0
+	_batch("garden",3500,16)
+	_batch("grit",2900,7)
+	_batch("bugs",1200,18,true)
 	_batch("feet",1400,7,true)
 	_soil()
 	blades = SurfaceTool.new()
 	blades.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for p in game.plants:
+		if game.water(p):
+			_ball("garden",Vector3(p.x,-.135,p.y),Vector3(1.06,.056,.98),Color("689e42"))
+			_daisy(p,.69,Color("fff4fa"))
+			continue
 		if game.region == "sand":
 			_cactus(p,.52)
 			_daisy(p,.76,Color("ffb22e"))
 			continue
-		_grass(p,.91,true)
-		_daisy(p,1.1,Color(1.03,1.01,1.0))
+		_grass(p,.85,true)
+		if game.region == "pond" and not is_equal_approx(p.x,17.4) or game.region == "meadow" and is_equal_approx(p.x,8.2):
+			_seed_head(p)
+		else:
+			_daisy(p,1.12 if game.region == "dell" else .87,Color(1.08,1.04,1.0))
 	for i in game.stones.size():
 		var st := game.stones[i]
 		var p := Vector2(st.x,st.y)
 		_rock(p,Vector3(.76,.39,.68)*st.z)
+		if game.level >= 11 and i >= 4:
+			if i == 6:
+				var a := _at(Vector2(17,11),.25)
+				var b := _at(Vector2(18.2,3),.27)
+				_rod("garden",a,b,.54,Color("c79565"))
+				for end in [a,b]:
+					for offset in [-.37,.37]:
+						_ball("garden",end+Vector3(offset,0,0),Vector3(.64,.53,.88),Color("d2a371"))
+			if i < 7:
+				_rock(p,Vector3(1.38,.95,1.27))
+				_grass(p+Vector2(-1,.64),1.04)
+			continue
 		if game.region == "sand":
 			_cactus(p,st.z)
 			for j in 5:
@@ -296,16 +342,27 @@ func build(colony:Colony, animate:bool):
 				_rock(off,Vector3(.45,.36,.38)*st.z)
 			_grass(p+Vector2(.34,.2),st.z*.58)
 			continue
-		if game.region == "grove" and i%3 == 1:
-			_mushroom(p,st.z)
+		if game.region == "grove":
+			if i in [3,6]:
+				_mushroom(p,st.z)
+				_mushroom(p+Vector2(-1.91,-.87),.78)
+			else:
+				_grass(p,st.z*1.14,true)
+			continue
 		else:
-			_grass(p,1.62*st.z,i%3 == 2)
-		for j in 3:
-			_grass(p+Vector2.from_angle(j*2.1)*st.z*.67,st.z*.76,j%2==1)
+			_grass(p,1.46*st.z,i%3 == 2)
+		for j in 2:
+			_grass(p+Vector2.from_angle(j*2.1)*st.z*.77,st.z*.75,j%2==1)
+		if game.region in ["meadow","pond","dusk"]:
+			for j in [1,2]:
+				_grass(p+Vector2(.73,-.4)*j,st.z*1.06)
 		if i%2 == 0:
 			for j in 5:
-				_daisy(p+Vector2.from_angle(j*2.4)*(.4+.17*j),rng.randf_range(.12,.23),Color("9dbeff"))
-	if game.region != "sand":
+				_daisy(p+Vector2.from_angle(j*2.4)*(.4+.17*j),rng.randf_range(.17,.31),Color("9dbeff"))
+	if game.region == "grove":
+		for i in 18:
+			_oak_leaf(Vector2(rng.randf_range(3.2,28.7),rng.randf_range(.3,19.5)),rng.randf_range(.47,1.27))
+	elif game.region != "sand":
 		for p in [Vector2(9.2,7.6),Vector2(10.4,17.3),Vector2(24.5,13.1),Vector2(16.4,1.1),Vector2(6,1.6)]:
 			if not game.water(p):
 				_clover(p)
@@ -314,11 +371,13 @@ func build(colony:Colony, animate:bool):
 			_cactus(p,1.28)
 	for side in [0,1]:
 		for i in 19:
-			var p := Vector2(rng.randf_range(-.3,1.38)+side*30.9,i*1.18)
+			var p := Vector2(rng.randf_range(-.4,1.65)+side*30.65,i*1.18)
 			var size3 := Vector3(rng.randf_range(.6,1.4),rng.randf_range(.57,1.26),1.1)
 			_rock(p,size3)
 			if i%3 == 0 and game.region != "sand":
-				_grass(p,2.22)
+				_grass(p,1.92)
+			if i%4 == 2:
+				_rock(p+Vector2(1.4-side*2.8,.4),size3*.79)
 		for i in 18:
 			var p := Vector2(rng.randf_range(.2,31.7),side*20.6-.35+rng.randf_range(-.95,.95))
 			if not game.water(p):
@@ -326,12 +385,12 @@ func build(colony:Colony, animate:bool):
 				if i%3 == 0:
 					_rock(p,Vector3(1.1,.86,1.2))
 				if game.region == "grove" and i%4 == 1:
-					_mushroom(p,1.42)
+					_mushroom(p,.78)
 	for e in Colony.HOMES + ([] if game.mode == "rescue" else Colony.FOES):
 		for i in 7:
 			var p:Vector2 = e+Vector2.from_angle(i*TAU/7+rng.randf_range(-.4,.4))*rng.randf_range(1.26,1.83)
 			_rock(p,Vector3(.27,.17,.3)*rng.randf_range(.36,1.1))
-	for i in 195:
+	for i in 86:
 		var p := Vector2(rng.randf_range(1,31),rng.randf_range(0,20))
 		_rock(p,Vector3(.14,.09,.12)*rng.randf_range(.18,.96))
 	if game.region == "pond":
@@ -346,16 +405,20 @@ func build(colony:Colony, animate:bool):
 func _bug(u:Dictionary):
 	var k:int = u.k
 	var fly:bool = k in [1,4]
-	var beetle:bool = k in [2,5,6]
-	var size3:float = [1,1.12,1.24,1.19,1.22,1.55,1.27][k] * (1.72 if u.queen else 1.0)
-	var shell:Color = [SKY,YELLOW,Color("fd9320"),Color("53b6ff"),Color("ffe258"),Color("57a5c2"),Color("69cf7b")][k] if u.team == 1 else RED
+	var beetle:bool = k in [2,5,6,7]
+	var size3:float = [1,1.12,1.24,1.19,1.22,1.55,1.27,1.3][k] * (1.72 if u.queen else 1.0)
+	var shell:Color = [SKY,YELLOW,Color("fd9320"),Color("53b6ff"),Color("ffe258"),Color("57a5c2"),Color("69cf7b"),Color("4ebdd4")][k] if u.team == 1 else RED
+	if u.queen:
+		shell = Color("ba2231")
 	if u.flash > 0:
 		shell = Color(1.8,1.4,.95)
 	var dark := shell.lerp(INK,.66)
-	var facing := Basis(UP,-u.angle).scaled(Vector3.ONE*size3)
+	var facing := Basis(UP,-u.angle)
 	var high := .82 + sin(clock*5.4+u.id)*.1 if fly else .0
 	var o := _at(u.p,high+size3*(.205+.021*sin(u.step)))
-	var abc := Transform3D(facing,o)
+	if game.water(u.p) and k in [1,4,7]:
+		o.y = -.12+high
+	var abc := Transform3D(facing.scaled(Vector3.ONE*size3),o)
 	_ball("bugs",abc*Vector3(.24,.042,0),Vector3(.176,.159,.18)*size3,shell,facing)
 	_ball("bugs",o,Vector3(.164,.132,.122)*size3,dark,facing)
 	_ball("bugs",abc*Vector3(-.23,.024,0),Vector3(.229,.174,.171)*size3,shell,facing)
@@ -383,12 +446,20 @@ func _bug(u:Dictionary):
 			if k == 6:
 				for j in 3:
 					_ball("feet",abc*Vector3(-.305+j*.151,.228,.133*sign_z),Vector3.ONE*.052*size3,INK)
+	if u.queen:
+		for j in [-1,0,1]:
+			var root := abc*Vector3(.22,.13,j*.08)
+			var tip := abc*Vector3(.26,.32-absf(j)*.06,j*.13)
+			_rod("bugs",root,tip,.076,YELLOW)
+			_ball("bugs",tip,Vector3.ONE*.068,CREAM)
+			for side in [-1,1]:
+				_ball("bugs",abc*Vector3(-.13+.13*j,.23,.14*side),Vector3.ONE*.084,YELLOW)
 	if fly:
 		for x in [-.32,-.18]:
 			_ball("bugs",abc*Vector3(x,.03,0),Vector3(.044,.174,.173)*size3,INK,facing)
 	if k == 5 or k == 3:
 		_rod("bugs",abc*Vector3(.24,.08,0),abc*Vector3(.51,.35,0),.059*size3,CREAM)
-	if u.cargo:
+	if u.get("cargo",false):
 		_ball("bugs",abc*Vector3(-.16,.308,0),Vector3.ONE*.151*size3,YELLOW)
 
 func draw_game(dt:float):
@@ -428,7 +499,7 @@ func _cactus(p:Vector2,s:float):
 			_ball("garden",pos+dir*.74*s,Vector3.ONE*.10*s,YELLOW)
 
 func _clover(p:Vector2):
-	for i in 17:
+	for i in 18:
 		var spot := p + Vector2.from_angle(i*2.4)*rng.randf_range(.25,1.35)
 		var s := rng.randf_range(.065,.171)
 		var root := _at(spot,.072)
@@ -436,3 +507,29 @@ func _clover(p:Vector2):
 			var a := j*TAU/3+i
 			var pos := root + Vector3(cos(a),.12,sin(a))*s
 			_ball("grit",pos,Vector3(s,s*.24,s*.91),Color("6e973d") if i%2 else Color("8da137"),Basis(UP,-a)*Basis(Vector3.BACK,.31))
+
+func _seed_head(p:Vector2):
+	var center := _at(p,1.8)
+	_rod("garden",_at(p),center,.05,Color("89a837"))
+	for i in 51:
+		var y := i/25.0-1
+		var xz := sqrt(1-y*y)
+		var tip := center+Vector3(cos(i*2.4)*xz,y,sin(i*2.4)*xz)*.73
+		_rod("grit",center,tip,.016,CREAM)
+		_ball("grit",tip,Vector3.ONE*.094,Color("fffadc"))
+
+func _oak_leaf(p:Vector2, s:float):
+	var angle := rng.randf_range(0,TAU)
+	var axis := Vector2.from_angle(angle)
+	var tint := Color("c98d28").lerp(Color("934715"),rng.randf())
+	var prev := _at(p,.065)
+	for i in 7:
+		var next := _at(p+axis*i*.31*s,.07)
+		_rod("grit",prev,next,.036*s,Color("7c421a"))
+		if i > 0:
+			for side in [-1,1]:
+				var a:float = angle+.99*side
+				var length := (.19+.24*sin(i*.55))*s
+				var point := next+Vector3(cos(a),.08,sin(a))*length*.84
+				_ball("garden",point,Vector3(length,.033,.19*s),tint,Basis(UP,-a))
+		prev = next

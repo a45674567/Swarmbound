@@ -7,14 +7,18 @@ const GOLD := Color("ffdc6a")
 const IVORY := Color("fff5c7")
 const BROWN := Color("3e210f")
 const BLUE := Color("99faff")
-const STOPS = [Vector2(225,520),Vector2(364,391),Vector2(207,238),Vector2(391,145),Vector2(508,281),Vector2(469,501),Vector2(659,566),Vector2(650,359),Vector2(695,170),Vector2(912,209),Vector2(1020,363),Vector2(937,529)]
+const STOPS = [Vector2(225,520),Vector2(364,391),Vector2(207,238),Vector2(391,145),Vector2(508,281),Vector2(469,501),Vector2(659,566),Vector2(650,359),Vector2(695,170),Vector2(912,209),Vector2(1020,363),Vector2(1143,505),Vector2(937,559)]
 @onready var garden = $Garden
 @onready var ui:Control = $Interface/Screen
 var game:Colony
 var view := ""
 var overlay:Control
 var actions:Array[Button] = []
-var progress := 0
+const Profile = preload("res://profile.gd")
+var profile := Profile.new()
+var award := 0
+var pending := -1
+var victory_time := 0.0
 var speed := 1
 var muted := false
 var reduced := false
@@ -36,7 +40,7 @@ var vignette:ShaderMaterial
 
 func _ready():
 	save.load("user://garden.cfg")
-	progress = clampi(save.get_value("profile","cleared",0),0,Colony.LEVELS.size())
+	profile.read(save)
 	muted = save.get_value("profile","muted",false)
 	reduced = save.get_value("profile","reduced",false)
 	for key in ["born","hit","food","pickup","dew","lost","win","breach"]:
@@ -54,7 +58,7 @@ func _ready():
 	_home()
 
 func _store():
-	save.set_value("profile","cleared",progress)
+	profile.write(save)
 	save.set_value("profile","muted",muted)
 	save.set_value("profile","reduced",reduced)
 	save.save("user://garden.cfg")
@@ -80,6 +84,7 @@ func _rect(node:Control,x:float,y:float,w:float,h:float):
 func _reset(name_of_view:String):
 	if right_drag:
 		garden.reset_camera()
+	pending = -1
 	view = name_of_view
 	right_drag = false
 	buttons.clear()
@@ -88,7 +93,7 @@ func _reset(name_of_view:String):
 		ui.remove_child(node)
 		node.queue_free()
 	overlay = null
-	garden.visible = view in ["play","pause","help","result"]
+	garden.visible = view in ["play","pause","help","result","victory"]
 
 func _image(tex:Texture2D):
 	var picture := TextureRect.new()
@@ -141,7 +146,7 @@ func _btn(words:String,x:int,y:int,w:int,h:int,action:Callable,kind := "",fs := 
 			shape.modulate_color = Color(1.24,1.15,.92) if active else Color.WHITE
 			style = shape
 		else:
-			var bg := Color("4a270ff2")
+			var bg := Color("361e0fd4") if view == "play" else Color("4a270ff2")
 			if kind == "go":
 				bg = Color("577a1c")
 			if kind == "done":
@@ -189,23 +194,55 @@ func _map():
 	_canvas()
 	_label("Choose a Mission",370,13,540,68,47,IVORY)
 	_btn("Menu",1130,20,129,47,_home)
+	_btn("Status",1130,76,129,47,_status)
 	for i in STOPS.size():
 		var p:Vector2 = STOPS[i]
-		var b := _btn(str(i+1),int(p.x)-33,int(p.y)-33,66,66,_start.bind(i),"lock" if i>progress else ("go" if i == progress else "done"),31)
-		b.tooltip_text = Colony.LEVELS[i][0] if i <= progress else "Complete mission %d" % i
-		b.disabled = i > progress
-		if b.disabled:
-			b.modulate = Color(.8,.75,.74,.80)
-	_label("%d / 12 complete"%progress,14,655,244,48,26)
-	var first:int = mini(progress,11)
-	var at:Vector2 = STOPS[first]
-	_label(Colony.LEVELS[first][0],int(at.x)-157,int(at.y)+39,314,39,25,GOLD)
+		var opened := profile.open(i)
+		var done := profile.done(i)
+		var name_of_level:String = Colony.LEVELS[i][0]
+		if Colony.LEVELS[i][1] == "rescue":
+			name_of_level = "Rescue "+Colony.BUGS[Colony.LEVELS[i][3]][0]
+		var b := _btn(str(i+1),int(p.x)-29,int(p.y)-29,58,58,_start.bind(i),"done" if done else ("go" if opened else "lock"),26)
+		b.tooltip_text = name_of_level if opened else "Complete "+Colony.LEVELS[Profile.PREVIOUS[i]][0]
+		b.disabled = not opened
+		if not opened:
+			b.modulate = Color(.85,.78,.72,.49)
+		elif not done:
+			_label(name_of_level,int(p.x)-148,int(p.y)+39,296,37,23,GOLD)
+		if profile.medals & (1 << i):
+			var star := Control.new()
+			_rect(star,p.x-23,p.y+9,46,46)
+			star.draw.connect(_star.bind(star,Vector2(23,23),20.0))
+	_label("%d / 13 complete"%profile.total(profile.cleared),14,655,244,48,26)
+
+func _star(canvas:Control,p:Vector2,r:float):
+	var points := PackedVector2Array()
+	for i in 10:
+		points.append(p+Vector2.from_angle(i*PI/5-PI*.5)*r*(.52 if i%2 else 1.))
+	canvas.draw_colored_polygon(points,GOLD)
+	points.append(points[0])
+	canvas.draw_polyline(points,BROWN,2,true)
+
+func _status():
+	_reset("status")
+	_image(preload("res://art/map.webp"))
+	_panel("Colony Status",730,582)
+	_label("%d of 13 missions     ·     %d flawless"%[profile.total(profile.cleared),profile.total(profile.medals)],280,163,720,53,29)
+	_label("%d / 1000 essence"%profile.essence,290,230,700,49,32,BLUE)
+	_label("Your first hatch has double health and attack." if profile.essence >= Profile.HERO_COST else "Reach 1000 essence to hatch a hero in each mission.",295,283,690,46,21,IVORY,true)
+	_label("Rescued bugs",300,344,680,44,27,GOLD)
+	for j in 5:
+		var i:int = [1,4,6,9,11][j]
+		var bug:String = Colony.BUGS[3+j][0]
+		var text := bug+"   "+("Joined" if profile.done(i) else "Mission "+str(i+1))
+		_label(text,329+(j%2)*319,391+(j/2)*43,306,42,23,BLUE if profile.done(i) else IVORY)
+	_btn("Map",521,542,238,60,_map,"go")
 
 func _skirmish():
 	_reset("skirmish")
 	_image(preload("res://art/map.webp"))
 	_panel("Skirmish",670,520)
-	_label("Destroy the red hive with all seven species available.",310,188,660,50,22,IVORY,true)
+	_label("Destroy the red hive with all eight species available.",310,188,660,50,22,IVORY,true)
 	_label("Garden",410,242,460,30,22,GOLD)
 	_label(["Daisy Dell","Wild Meadow","Amber Dunes","Mushroom Grove","Lily Pond","Twilight"][selection],410,269,460,64,35)
 	_label("Rivals",410,353,460,30,22,GOLD)
@@ -248,13 +285,14 @@ func _guide(in_game := false):
 	_panel("Field Guide",904,660)
 	for i in Colony.BUGS.size():
 		var data:Array = Colony.BUGS[i]
-		_label("%d   %s"%[i+1,data[0]],203,124+i*47,229,42,23,GOLD)
-		_label(data[7],435,124+i*47,626,42,20,IVORY,true)
-	_label("Click a bug or press 1–7 to hatch it. Click the ground to rally fighters.\nHold the right mouse button and drag to inspect. Press C to follow an ant.\nSpend 5 blue drops with H to heal your hive and swarm. Space pauses.",199,459,882,118,20,IVORY,true)
+		_label("%d   %s"%[i+1,data[0]],203,116+i*42,229,42,23,GOLD)
+		_label(data[7],435,116+i*42,626,42,20,IVORY,true)
+	_label("Tap a bug, then an exit arrow. Keys 1–8 hatch instantly. Tap the field to rally.\nHold the right mouse button and drag to inspect. Press C to follow an ant.\nSpend 5 blue drops with H to heal your hive and swarm. Space pauses.",199,459,882,118,20,IVORY,true)
 	_btn("Back",524,597,232,57,_play if in_game else _home,"go")
 
 func _start(index:int, free := false):
 	game = Colony.new(index,free,[.76,1.0,1.38][strength] if free else 1.0)
+	profile.setup(game)
 	game.effect.connect(_effect)
 	effects.clear()
 	remaining = 0
@@ -269,17 +307,21 @@ func _play():
 	vignette = ShaderMaterial.new()
 	vignette.shader = preload("res://art/vignette.gdshader")
 	vignette.set_shader_parameter("night",garden.night)
+	vignette.set_shader_parameter("forest",game.region == "grove")
+	vignette.set_shader_parameter("pond",game.region == "pond")
 	tint.material = vignette
 	_rect(tint,0,0,1280,720)
 	_canvas()
 	for k in game.available:
+		if not game.unlocked(k):
+			continue
 		var b := MEDAL.new()
-		_rect(b,11,78+k*79,64,66)
+		_rect(b,11,62+k*73,64,66)
 		b.mouse_filter = Control.MOUSE_FILTER_STOP
 		b.k = k
 		b.cost = Colony.BUGS[k][1]
 		b.tooltip_text = "%d   %s\n%s\nHealth %d     Attack %d     Hive damage %d%%"%[k+1,Colony.BUGS[k][0],Colony.BUGS[k][7],Colony.BUGS[k][3],Colony.BUGS[k][5],Colony.BUGS[k][6]]
-		b.pressed.connect(_hatch.bind(k))
+		b.pressed.connect(_choose.bind(k))
 		actions.append(b)
 	_btn("Menu",1141,13,122,44,_pause)
 	_btn("%dx"%speed,1067,13,64,44,_speed,"",22)
@@ -288,6 +330,7 @@ func _play():
 	_btn("Heal",278,12,90,42,_heal,"",21).tooltip_text = "Spend 5 blue drops to heal the colony (H)"
 
 func _view():
+	pending = -1
 	if garden.zoom > 1:
 		garden.reset_camera()
 	else:
@@ -313,31 +356,65 @@ func _pause():
 	_btn("Skirmish" if game.skirmish else "Mission Map",493,421,294,56,_skirmish if game.skirmish else _map)
 	_btn("Main Menu",493,494,294,56,_home)
 
+func _finish():
+	award = profile.record(game)
+	if award > 0 or (game.result == 1 and not game.skirmish):
+		_store()
+	_sound("win" if game.result == 1 else "lost")
+	if game.result != 1 or reduced:
+		_result()
+		return
+	garden.reset_camera()
+	view = "victory"
+	victory_time = 2.4
+	for b in actions + buttons:
+		b.disabled = true
+
 func _result():
 	_reset("result")
 	var win := game.result == 1
 	var last := game.level == Colony.LEVELS.size()-1
-	if win and not game.skirmish:
-		progress = maxi(progress,game.level+1)
-		_store()
-	_sound("win" if win else "lost")
-	_panel(("Garden saved!" if last else "Victory!") if win else "Hive lost",668,465)
-	var line:String = game.info[0] if not game.skirmish else "Skirmish"
-	if win and game.hp == 100 and game.mode != "rescue":
+	var title := "Victory!" if win else "Hive lost"
+	if game.mode == "rescue" and not win:
+		title = "Out of time"
+	if last and win and not game.skirmish:
+		title = "Garden saved!"
+	_panel(title,674,598)
+	var line:String = "Skirmish" if game.skirmish else game.info[0]
+	if win and game.mode == "rescue":
+		line = Colony.BUGS[game.info[3]][0]+" joined your colony!"
+	elif win and game.pristine:
 		line = "Flawless! Your hive is unharmed."
-	if game.mode == "rescue":
-		line = Colony.BUGS[game.info[3]][0]+" joined your colony!" if win else "Out of time"
-	_label(line,325,218,630,53,33)
-	_label("Nectar delivered     %d\nEnemies defeated     %d\nHive health     %d%%"%( [game.brought,game.defeated,game.hp] ),315,295,650,135,25,GOLD)
+	_label(line,320,148,640,52,30)
+	var detail := "Hive health    %d%%"%game.hp if game.skirmish else "+%d essence     ·     %d / 1000"%[award,profile.essence]
+	_label(detail,330,211,620,44,26,BLUE)
+	var stats := [["Nectar gathered",game.brought],["Nectar spent",game.spent],["Bugs created",game.created],["Bugs lost",game.lost],["Enemies defeated",game.defeated]]
+	for i in stats.size():
+		_label(stats[i][0],425,279+42*i,340,40,22,IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_label(str(stats[i][1]),755,279+42*i,90,40,23,GOLD)
 	var onward := win and not game.skirmish and not last
-	_btn("Menu" if game.skirmish else "Map",383,470,190,62,_home if game.skirmish else _map)
-	_btn("Next Mission" if onward else "Play Again",604,470,292,62,_start.bind(game.level+1 if onward else game.level,game.skirmish),"go",29)
+	_btn("Menu" if game.skirmish else "Map",383,531,190,62,_home if game.skirmish else _map)
+	var followup := game.level+1 if onward and profile.open(game.level+1) else game.level
+	_btn("Next Mission" if followup != game.level else "Play Again",604,531,292,62,_start.bind(followup,game.skirmish),"go",29)
 
 func _message(words:String):
 	note = words
 	remaining = 2.6
 
+func _choose(k:int):
+	garden.reset_camera()
+	var error := game.hatch_error(k)
+	if error:
+		pending = -1
+		_message(error)
+	elif pending == k:
+		_hatch(k)
+	else:
+		pending = k
+		remaining = 0
+
 func _hatch(k:int):
+	pending = -1
 	if garden.intro > 0:
 		garden.reset_camera()
 	var error := game.hatch(k)
@@ -355,12 +432,18 @@ func _physics_process(dt:float):
 		for step in speed:
 			game.tick(dt)
 		if game.result:
-			_result()
+			_finish()
 
 func _process(dt:float):
 	clock += dt
 	if overlay:
 		overlay.queue_redraw()
+	if view == "victory":
+		victory_time -= dt
+		garden.draw_game(dt)
+		if victory_time <= 0:
+			_result()
+		return
 	if view != "play":
 		return
 	garden.draw_game(dt)
@@ -368,13 +451,17 @@ func _process(dt:float):
 	remaining -= dt
 	for f in effects:
 		f.age += dt
-	effects = effects.filter(func(f): return f.age < .94)
+	effects = effects.filter(func(f): return f.age < (2.1 if f.kind == "speech" else .94))
 	for b in actions:
 		b.wait = ceili(game.cooldown[b.k])
 		b.ready_now = b.wait == 0 and game.nectar >= b.cost and not (b.k == 1 and game.plants.is_empty())
 		b.queue_redraw()
 
 func _input(e:InputEvent):
+	if view == "victory" and ((e is InputEventKey or e is InputEventMouseButton) and e.pressed):
+		get_viewport().set_input_as_handled()
+		_result()
+		return
 	if right_drag and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not e.pressed:
 		right_drag = false
 		garden.reset_camera()
@@ -389,13 +476,17 @@ func _input(e:InputEvent):
 func _unhandled_input(e:InputEvent):
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE:
+			if pending >= 0:
+				pending = -1
+				return
 			match view:
 				"play": _pause()
 				"pause","help": _play()
+				"status": _map()
 				"result": _home() if game.skirmish else _map()
 				_: _home()
 		elif view == "play":
-			if e.keycode >= KEY_1 and e.keycode <= KEY_7:
+			if e.keycode >= KEY_1 and e.keycode <= KEY_8:
 				_hatch(e.keycode-KEY_1)
 			match e.keycode:
 				KEY_H: _heal()
@@ -406,6 +497,7 @@ func _unhandled_input(e:InputEvent):
 		return
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_RIGHT:
+			pending = -1
 			right_drag = e.pressed
 			if right_drag:
 				drag_origin = e.position
@@ -417,8 +509,18 @@ func _unhandled_input(e:InputEvent):
 				if garden.intro > 0:
 					garden.reset_camera()
 				else:
+					for i in Colony.HOMES.size():
+						if pending >= 0 and e.position.distance_to(_exit_point(i)) < 39:
+							game.select_exit(i)
+							_hatch(pending)
+							game.select_exit(-1)
+							return
+					if pending >= 0:
+						pending = -1
+						return
 					game.direct(garden.ground(e.position))
 			if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				pending = -1
 				garden.inspect(garden.ground(e.position),garden.zoom+(.6 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -.6))
 	if e is InputEventMouseMotion and right_drag:
 		garden.orbit = (e.position.x-drag_origin.x)*.006
@@ -442,22 +544,39 @@ func _spark(p:Vector2,r:float,c:Color):
 func _paint():
 	if view == "map":
 		for i in range(1,STOPS.size()):
-			var a:Vector2 = STOPS[i-1]
+			var a:Vector2 = STOPS[Profile.PREVIOUS[i]]
 			var b:Vector2 = STOPS[i]
 			var n := int(a.distance_to(b)/19)
 			for j in range(1,n):
 				var s := float(j)/n
 				var point := a.lerp(b,s) + a.direction_to(b).orthogonal()*sin(PI*s)*31
 				overlay.draw_circle(point,5.2,Color("562411c9"),true,-1,true)
-				overlay.draw_circle(point,3.2,IVORY if i <= progress else Color("a76b33"),true,-1,true)
-		if progress < STOPS.size():
-			overlay.draw_arc(STOPS[progress],40+sin(clock*4)*3,0,TAU,64,Color("fff595"),6,true)
+				overlay.draw_circle(point,3.2,IVORY if profile.open(i) else Color("a76b33"),true,-1,true)
+		for i in STOPS.size():
+			if profile.open(i) and not profile.done(i):
+				for j in 3:
+					var start := clock*1.9+j*TAU/3
+					overlay.draw_arc(STOPS[i],38+sin(clock*4)*2,start,start+1.72,26,Color("fff595"),6,true)
 		return
 	for i in (57 if view == "home" else 22):
 		var p := Vector2(fposmod(47*i+sin(clock*.4+i)*16,1280),fposmod(71*i-clock*(11+i%6),720))
 		var r := sin(clock*1.7+i)
 		if r > .0:
 			_spark(p,r*(1.8 if view == "home" else 1.12),GOLD)
+	if view == "victory":
+		_resources()
+		_health(game.hp,17,GOLD)
+		_txt("Mission complete!",Vector2(640,35),33,Color("c4ff73"))
+		if game.pristine:
+			var pos := Vector2(640,174)
+			overlay.draw_circle(pos,64,BROWN,true,-1,true)
+			overlay.draw_circle(pos,60,GOLD,true,-1,true)
+			overlay.draw_circle(pos,55,Color("ac4c16"),true,-1,true)
+			_star(overlay,pos,49)
+			_txt("Flawless",Vector2(640,273),43,GOLD)
+			_txt("Your hive is undamaged.",Vector2(640,319),24)
+		_txt("Victory!",Vector2(640,441),53,Color("c4ff73"))
+		return
 	if view != "play":
 		return
 	for d in game.drops:
@@ -466,10 +585,15 @@ func _paint():
 		var wing := .83 if u.k in [1,4] else .0
 		if u.cargo:
 			_spark(garden.screen(u.p,.52+wing),5.6*garden.zoom,Color("ffc018"))
+		if u.get("hero",false):
+			_star(overlay,garden.screen(u.p,1.1+wing),10)
 		if u.queen:
 			_txt("Queen   %d%%"%ceili(100*u.hp/u.max_hp),garden.screen(u.p,1.6)-Vector2(0,35),20,Color("ffbdac"))
 	for f in effects:
 		var p:Vector2 = garden.screen(f.pos,.38)
+		if f.kind == "speech":
+			_txt(f.words,p-Vector2(0,35+f.age*9),19,Color(1,.97,.79,minf(1.,2.1-f.age)))
+			continue
 		var col := GOLD
 		if f.kind == "dew":
 			col = BLUE
@@ -485,24 +609,62 @@ func _paint():
 		var p:Vector2 = garden.screen(game.captive,.42)
 		for i in 3:
 			overlay.draw_arc(p,35*garden.zoom,clock+i*2.094,clock+1.8+i*2.094,20,BLUE,5,true)
-		_txt("Rescue me!",p+Vector2(0,56),22,BLUE)
+		_txt("Rescue the "+Colony.BUGS[game.info[3]][0]+"!",p+Vector2(0,56),22,BLUE)
 	if game.order_time > 0:
 		overlay.draw_arc(garden.screen(game.rally),25+sin(clock*6)*4,0,TAU,36,IVORY,2,true)
+	if pending >= 0:
+		for i in Colony.HOMES.size():
+			var p := _exit_point(i)
+			var c := GOLD if p.distance_to(ui.get_local_mouse_position()) < 45 else Color(1,1,.9,.85)
+			overlay.draw_circle(p,22,Color("32140052"),true,-1,true)
+			overlay.draw_arc(p,14,0,TAU,24,c,2.5,true)
+			overlay.draw_colored_polygon(PackedVector2Array([p+Vector2(9,-12),p+Vector2(24,0),p+Vector2(9,12)]),c)
+	for k in Colony.BUGS.size():
+		if not game.unlocked(k):
+			overlay.draw_circle(Vector2(43,92+k*73),30,Color("2b10054f"),true,-1,true)
 	_resources()
 	_goal()
 	_health(game.hp,17,GOLD)
-	if game.mode in ["boss","attack","survive"]:
+	if game.mode in ["boss","attack"]:
 		_health(game.enemy_hp,1053,Color("fe6540"))
 	if garden.intro > 0:
-		var p:Vector2 = garden.screen(game.units[0].p,.4)
-		for i in 55:
-			_spark(p+Vector2.from_angle(clock*2+i*.37)*(23+i*1.1),2+sin(i+clock*5),IVORY)
-		_txt(["A beautiful day to gather nectar!","Let’s bring our friend home!","For the hive!"][0 if game.mode == "gather" else (1 if game.mode == "rescue" else 2)],Vector2(640,492),29)
+		var bars := minf(1,garden.intro)*69
+		for y in [0,720-bars]:
+			overlay.draw_rect(Rect2(0,y,1280,bars),Color("160a0450"))
+		_txt("Skirmish" if game.skirmish else game.info[0],Vector2(640,143),44,GOLD)
+		if game.mode == "gather":
+			var p:Vector2 = garden.screen(game.units[0].p,.4)
+			for i in 55:
+				_spark(p+Vector2.from_angle(clock*2+i*.37)*(23+i*1.1),2+sin(i+clock*5),IVORY)
+		_txt("A beautiful day to gather nectar!" if game.mode == "gather" else _lesson(),Vector2(640,548),25)
 	else:
-		_txt(note if remaining > 0 else _lesson(),Vector2(640,605),23)
+		var hint := note if remaining > 0 else _lesson()
+		if pending >= 0:
+			hint = "Choose an arrow to hatch your "+Colony.BUGS[pending][0]+"."
+		_txt(hint,Vector2(640,578),23)
+
+func _exit_point(i:int) -> Vector2:
+	return garden.screen(Colony.HOMES[i]+Vector2(1.54,0))
+
+func _sprig(p:Vector2,side:float):
+	for j in 2:
+		var axis := Vector2(side,-.79 if j == 0 else -.12)
+		var points := PackedVector2Array()
+		for k in 13:
+			var f := k/12.0
+			var off := sin(f*PI)*7.
+			points.append(p+axis*37*f+axis.orthogonal()*off)
+		for k in range(12,-1,-1):
+			var f := k/12.0
+			points.append(p+axis*37*f-axis.orthogonal()*sin(f*PI)*6.)
+		overlay.draw_colored_polygon(points,Color("659424") if j == 0 else Color("476617"))
+		overlay.draw_polyline(points,Color("2b260a"),1.8,true)
+		overlay.draw_line(p,p+axis*31,Color("9eb139"),1.4,true)
 
 func _resources():
 	overlay.draw_style_box(_box(Color("351c0def"),Color("b78441"),19,2),Rect2(10,9,260,46))
+	_sprig(Vector2(28,54),-1)
+	_sprig(Vector2(238,56),1)
 	_spark(Vector2(38,32),7,GOLD)
 	_txt(str(game.nectar),Vector2(67,31),23)
 	_spark(Vector2(111,32),7,BLUE)
@@ -516,6 +678,7 @@ func _resources():
 
 func _health(value:int,x:int,color:Color):
 	overlay.draw_style_box(_box(Color("301b0ded"),Color("a16c35"),13,2),Rect2(x,668,210,38))
+	_sprig(Vector2(x+16 if x < 500 else x+194,706),-1 if x < 500 else 1)
 	_txt("%d%%"%value,Vector2(x+36,687),19)
 	overlay.draw_line(Vector2(x+69,687),Vector2(x+194,687),Color("201207"),17)
 	overlay.draw_line(Vector2(x+70,687),Vector2(x+70+value*1.23,687),color,11)
@@ -535,24 +698,28 @@ func _goal():
 			if game.queen_alive:
 				title = "Defeat the Queen and her hive!"
 		"survive":
-			title = "Protect your hive!"
+			title = "Survive for %d minutes!"%(game.info[3]/60)
 	_txt(title,Vector2(640,29),28)
 	if subtitle:
 		_txt(subtitle,Vector2(640,63),21)
 	if game.mode in ["rescue","survive"]:
-		var left := ceili((600 if game.mode == "rescue" else int(game.info[3]))-game.elapsed)
+		var left := ceili((game.rescue_limit if game.mode == "rescue" else int(game.info[3]))-game.elapsed)
 		_txt("%d:%02d"%[left/60,left%60],Vector2(640,96 if subtitle else 65),26,GOLD)
 
 func _lesson() -> String:
-	if game.elapsed > 44:
+	if game.elapsed > 100:
 		return ""
-	var i := int(game.elapsed/7)%6
-	var tips := ["Hatch free Ants on the left to carry nectar home.","Bees collect straight from the flowers. Each costs 3 nectar.","Little Beetles can defeat several ants and damage the enemy hive.","Hold the right mouse button and drag to look around.","Click the ground to rally fighters for six seconds.","Use 5 blue drops to heal your hive and bugs."]
+	var i := int(game.elapsed/8)%7
+	var tips := ["Tap the Ant portrait, then choose an arrow to hatch a free worker.","Bees collect straight from the flowers. Each costs 2 nectar.","Little Beetles can defeat several ants and damage the enemy hive.","Hold the right mouse button and drag to look around.","Click the ground to rally fighters for six seconds.","Use 5 blue drops to heal your hive and bugs.","Tap a portrait twice to hatch from an automatic exit."]
 	if game.mode == "rescue":
 		tips[0] = "Reach the blue ring to free your friend. Ants cost nothing."
 		tips[1] = "The red bugs guard their ground. Send a group to break through."
 	if game.mode == "attack" or game.mode == "boss":
 		tips[0] = "Send beetles through any opening on the right to damage the hive."
+	if game.mode == "attack" and game.enemy_hp <= 30:
+		tips[1] = "Their hive is unfinished. Each Little Beetle takes off 10%."
 	if game.mode == "survive":
-		tips[0] = "Hold out or destroy their hive. Militants guard your entrances."
+		tips[0] = "Guard your entrances until the timer runs out."
+	if game.region == "pond" and game.mode != "rescue":
+		tips[1] = "Only bees can gather nectar from water lilies."
 	return tips[i]

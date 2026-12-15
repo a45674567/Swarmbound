@@ -4,33 +4,35 @@ extends RefCounted
 # One unit equals the diameter of a hive opening. The field spans 32 by 20.
 const BUGS = [
 	# name, cost, hatch time, health, speed, damage, hive damage, behaviour
-	["Ant", 0, 7, 12, 2.02, 3, 0, "Returns loose nectar to the nearest entrance."],
-	["Bee", 3, 11, 15, 2.44, 3, 0, "Flies straight to a flower for nectar."],
-	["Little Beetle", 3, 10, 32, 1.75, 7, 10, "Fights through ants and enters the enemy hive."],
-	["Militant", 2, 5, 26, 2.18, 6, 5, "A fast soldier that chases nearby raiders."],
-	["Wild Bee", 4, 9, 25, 2.54, 6, 10, "Flies over rocks and attacks from a distance."],
-	["Rhino", 5, 12, 68, 1.35, 11, 20, "Heavy armour and a devastating hive charge."],
-	["Ladybird", 3, 7, 45, 1.95, 8, 0, "Stays near the entrances to defend the hive."],
+	["Ant", 0, 10, 12, 1.08, 3, 0, "Returns loose nectar to the nearest entrance."],
+	["Bee", 2, 14, 15, 1.32, 3, 0, "Flies straight to a flower for nectar."],
+	["Little Beetle", 3, 13, 32, .92, 7, 10, "Fights through ants and enters the enemy hive."],
+	["Militant", 3, 9, 26, 1.21, 6, 5, "A fast soldier that chases nearby raiders."],
+	["Wild Bee", 4, 12, 25, 1.44, 6, 10, "Flies over rocks and attacks from a distance."],
+	["Rhino", 5, 16, 68, .78, 11, 20, "Heavy armour and a devastating hive charge."],
+	["Ladybird", 3, 10, 45, 1.08, 8, 0, "Stays near the entrances to defend the hive."],
+	["Water Beetle", 3, 11, 34, 1.28, 7, 10, "Swims through ponds and raids the red hive."],
 ]
 const LEVELS = [
 	# name, objective, region, goal, unlock count, initial nectar, enemy interval
-	["Hard Working","gather","dell",60,3,0,12.0],
+	["Hard Working","gather","dell",60,3,0,18.0],
 	["A Friend in Need","rescue","dell",3,3,12,0.0],
 	["New Paths","attack","meadow",30,4,6,9.0],
-	["Dune Patrol","survive","sand",300,4,9,6.5],
+	["Sunset Patrol","survive","dell",300,4,9,6.5],
 	["Wild at Heart","rescue","sand",4,4,15,0.0],
-	["Toadstool Trail","attack","grove",55,5,9,6.8],
+	["Toadstool Trail","attack","grove",100,5,9,6.8],
 	["The Sleeping Giant","rescue","grove",5,5,18,0.0],
 	["Full to Bursting","gather","meadow",100,6,0,8.4],
 	["Across the Water","survive","pond",360,6,12,6.4],
 	["Spotted Wings","rescue","pond",6,6,18,0.0],
-	["Last Light","attack","dusk",80,7,12,6.0],
-	["Queen of Thorns","boss","sand",100,7,15,6.0]
+	["Last Light","attack","dusk",100,7,12,6.0],
+	["Stranded","rescue","sand",7,7,20,0.0],
+	["Queen of Thorns","boss","sand",100,8,15,6.0]
 ]
 const HOMES = [Vector2(2.4,4.6),Vector2(2.4,7.2),Vector2(2.4,13.1),Vector2(2.4,16.5)]
 const FOES = [Vector2(30,5.0),Vector2(30,8.1),Vector2(30,12.5),Vector2(30,15.5)]
 const LIMIT = 20
-const RESCUE_LIMIT = 600
+var rescue_limit := 600
 signal effect(at:Vector2, kind:String, words:String)
 var level:int
 var info:Array
@@ -44,7 +46,7 @@ var enemy_hp:int
 var elapsed := 0.0
 var result := 0
 var countdown := 0.0
-var cooldown := [0.0,0.0,0.0,0.0,0.0,0.0,0.0]
+var cooldown := [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
 var plants:Array[Vector2] = []
 var stones:Array[Vector3] = [] # x, z, radius
 var drops:Array[Dictionary] = []
@@ -56,40 +58,65 @@ var spawn_id := 0
 var rally := Vector2.ZERO
 var order_time := 0.0
 var next_drop := 3.0
+var swimmer_paths := AStarGrid2D.new()
 var paths := AStarGrid2D.new()
 var difficulty:float
 var queen_alive := false
 var defeated := 0
 var brought := 0
 var skirmish:bool
+var exit_index := -1
+var spent := 0
+var lost := 0
+var created := 0
+var pristine := true
+var hero := false
+var rescued := 255
+var chatter_at := 0.0
+
+func unlocked(k:int) -> bool:
+	return k >= 0 and k < available and (k < 3 or (rescued & (1 << k)) != 0)
+
+func select_exit(index:int):
+	exit_index = -1 if index == exit_index or index < 0 or index >= HOMES.size() else index
+
+func _say(u:Dictionary, line:String):
+	if elapsed >= chatter_at:
+		chatter_at = elapsed + 6.5
+		effect.emit(u.p,"speech",line)
 
 func _init(index:int, free_play := false, strength := 1.0):
 	level = index
+	if level == 11:
+		rescue_limit = 480
 	info = LEVELS[index]
 	mode = "attack" if free_play else info[1]
 	skirmish = free_play
 	difficulty = strength if free_play else (1.0 + .012*index if mode != "rescue" else 1.0)
-	region = info[2]
-	available = 7 if free_play else info[4]
+	region = "sand" if free_play and index == 3 else info[2]
+	available = BUGS.size() if free_play else info[4]
 	nectar = 12 if free_play else info[5]
 	enemy_hp = info[3] if not free_play and mode == "attack" else 100
-	countdown = 24.0 if level == 0 and not free_play else 8.0
+	countdown = 32.0 if level == 0 and not free_play else 8.0
 	rng.seed = 7300 + index
 	_layout()
 	_spawn(0,1, Vector2(10.5,10.0))
 	if mode == "rescue":
-		captive = {1:Vector2(24,10),4:Vector2(25,5.3),6:Vector2(26,14.2),9:Vector2(25,9.0)}[index]
-		for i in range(9 + index):
+		captive = {1:Vector2(23.2,10.4),4:Vector2(25,5.3),6:Vector2(26,14.2),9:Vector2(25,9.0),11:Vector2(27.1,13.4)}[index]
+		for i in range(12 + index):
 			var a := float(i)*2.39
 			var p := captive + Vector2.from_angle(a)*(1.4 + i%4*1.4)
 			if i >= 6:
 				p = Vector2(rng.randf_range(10,27),rng.randf_range(3,17))
-			_spawn(2 if i%4 == 0 else 0,-1,walkable(p))
+			_spawn(2 if i%3 == 0 else 0,-1,walkable(p))
 	if mode in ["attack","boss","survive"]:
-		var defenders := 4 if free_play else (2+index/3)
+		var defenders := 4 if free_play else (4+index/4)
 		for i in defenders:
 			var sentinel := _spawn(2 if i%3 == 0 else 3,-1,Vector2(27.5,4.2+i*2.5))
 			sentinel.sentry = true
+			if not free_play:
+				sentinel.hp *= 1.3
+				sentinel.max_hp = sentinel.hp
 	if mode == "boss":
 		queen_alive = true
 		var queen := _spawn(5,-1,Vector2(26,10))
@@ -101,29 +128,40 @@ func _init(index:int, free_play := false, strength := 1.0):
 func _layout():
 	plants.assign([Vector2(9,12.8),Vector2(13,2.7),Vector2(22,8.4),Vector2(24,16.9)])
 	stones.assign([Vector3(7.4,6.3,1.0),Vector3(10,6.9,.65),Vector3(14,12.7,.9),Vector3(16,11.9,.63),Vector3(19,3.0,1.1),Vector3(26.6,6.2,.84),Vector3(26.5,14,.86),Vector3(11.7,18.4,.83)])
-	if region in ["meadow","grove","dusk"]:
+	if region == "grove":
+		plants.assign([Vector2(11.2,15.7),Vector2(25.8,5.3)])
+		stones.assign([Vector3(5,6,.93),Vector3(11,5,1.15),Vector3(15.8,5.6,1.28),Vector3(19.6,6.1,1.64),Vector3(26.7,9,.96),Vector3(23.3,15.4,1.28),Vector3(15.7,16.4,1.8),Vector3(6.4,13.3,1.1),Vector3(20.3,11.6,.67)])
+	elif region in ["meadow","dusk"]:
 		plants.assign([Vector2(8.2,14),Vector2(11,18),Vector2(15.7,7.4),Vector2(19.3,13),Vector2(23,4)])
 		stones.assign([Vector3(6,9,.7),Vector3(9,9.4,.94),Vector3(12,6,.83),Vector3(14,5,.65),Vector3(17,11.9,1.0),Vector3(14.3,15.7,.93),Vector3(21.4,9.2,.88),Vector3(23,7.7,.68),Vector3(25,15.9,1.0),Vector3(25,11.2,.9)])
 	elif region == "sand":
 		plants.assign([Vector2(8,5.3),Vector2(16,9.7),Vector2(10,16.8),Vector2(21.4,15.8),Vector2(22,4.6)])
 		stones.assign([Vector3(7.7,10,1.1),Vector3(11.7,6.5,1.2),Vector3(15,4.6,.68),Vector3(12,13,1.26),Vector3(14.9,14.2,1.1),Vector3(22,9.6,1.25),Vector3(24,8.2,.75),Vector3(25.3,13.4,1.17)])
 	elif region == "pond":
-		plants.assign([Vector2(7,8),Vector2(13,11.5),Vector2(20,8),Vector2(24,14)])
-		stones.assign([Vector3(9,12.5,.78),Vector3(15.9,8.4,.84),Vector3(20,12.7,.85),Vector3(26,6.8,.84)])
+		plants.assign([Vector2(5.1,6.3),Vector2(5.2,11.4),Vector2(17.4,12.4),Vector2(21.8,11.5),Vector2(14.1,2.1),Vector2(22.8,18.9)])
+		stones.assign([Vector3(7,10,1),Vector3(10,10,.9),Vector3(13,10.5,.85),Vector3(20,8.2,.86),Vector3(22,7,.77),Vector3(24,10,.7),Vector3(26,13.7,.86),Vector3(23,15.2,.72),Vector3(15,14.8,.9)])
+	if level >= 11:
+		plants.assign([Vector2(6,17.6),Vector2(26.8,7.1)])
+		stones.assign([Vector3(6,4,1.1),Vector3(8,8,.77),Vector3(21,3,.85),Vector3(25,14,1.18),Vector3(13,13,1.3),Vector3(15,12,1.3),Vector3(17,11,1.4),Vector3(17.2,9,.77),Vector3(17.6,7,.77),Vector3(18,5,.77),Vector3(18.2,3,.92)])
 	if mode == "rescue":
 		plants.clear()
 	paths.region = Rect2i(4,4,58,33)
 	paths.cell_size = Vector2(.5,.5)
 	paths.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	paths.update()
+	swimmer_paths.region = paths.region
+	swimmer_paths.cell_size = paths.cell_size
+	swimmer_paths.diagonal_mode = paths.diagonal_mode
+	swimmer_paths.update()
 	for x in range(4,62):
 		for y in range(4,37):
 			var p := Vector2(x,y)*.5
-			var blocked := water(p,.45)
+			var blocked := false
 			for stone in stones:
 				if p.distance_to(Vector2(stone.x,stone.y)) < stone.z+.22:
 					blocked = true
-			paths.set_point_solid(Vector2i(x,y),blocked)
+			swimmer_paths.set_point_solid(Vector2i(x,y),blocked)
+			paths.set_point_solid(Vector2i(x,y),blocked or water(p,.45))
 	for p in plants:
 		_drop(p)
 
@@ -134,6 +172,8 @@ func walkable(p:Vector2) -> Vector2:
 	return Vector2(_cell(p))*.5
 
 func _drop(p:Vector2):
+	if water(p):
+		return
 	var spot := walkable(p+Vector2.from_angle(rng.randf_range(0,TAU))*rng.randf_range(1.25,2.8))
 	drops.append({"p":spot,"owner":-1})
 
@@ -153,8 +193,8 @@ func population(side := 1) -> int:
 			total += 1
 	return total
 
-func hatch(k:int) -> String:
-	if result != 0 or k < 0 or k >= available:
+func hatch_error(k:int) -> String:
+	if result != 0 or not unlocked(k):
 		return "Rescue this bug first"
 	if cooldown[k] > 0:
 		return "Hatching in %ds" % ceili(cooldown[k])
@@ -164,10 +204,24 @@ func hatch(k:int) -> String:
 		return "Need %d more nectar" % (BUGS[k][1]-nectar)
 	if k == 1 and plants.is_empty():
 		return "No flowers here"
+	return ""
+
+func hatch(k:int) -> String:
+	var error := hatch_error(k)
+	if error:
+		return error
 	nectar -= BUGS[k][1]
+	spent += BUGS[k][1]
+	created += 1
 	cooldown[k] = BUGS[k][2]
-	var h:Vector2 = HOMES[spawn_id%4]
-	_spawn(k,1,h)
+	var h:Vector2 = HOMES[exit_index if exit_index >= 0 else spawn_id%4]
+	var new_bug := _spawn(k,1,h)
+	if hero and created == 1:
+		new_bug.hero = true
+		new_bug.max_hp *= 2
+		new_bug.hp = new_bug.max_hp
+	if k >= 2:
+		_say(new_bug,["Forward!","For the hive!","Charge!"][created%3])
 	effect.emit(h,"born","")
 	return ""
 
@@ -222,7 +276,7 @@ func _forage(u:Dictionary):
 			u.dest = u.claim.p
 		else:
 			if u.dest == u.p or u.dest.x < 4 or u.p.distance_to(u.dest) < .6:
-				u.dest = plants[rng.randi_range(0,plants.size()-1)]
+				u.dest = walkable(plants[rng.randi_range(0,plants.size()-1)])
 			return
 	if u.p.distance_to(u.dest) < .46:
 		if u.k == 0:
@@ -231,6 +285,7 @@ func _forage(u:Dictionary):
 		u.cargo = true
 		u.dest = _nearest(u.p,HOMES)
 		effect.emit(u.p,"pickup","")
+		_say(u,"Smells good!" if u.k == 1 else "Yummy!")
 
 func _walk(u:Dictionary,dt:float):
 	var p:Vector2 = u.p
@@ -239,9 +294,10 @@ func _walk(u:Dictionary,dt:float):
 	if not flying:
 		if u.route_end.distance_to(aim) > .56 or (u.path.is_empty() and p.distance_to(aim) > 1.0):
 			u.route_end = aim
-			var a := _cell(p)
-			var b := _cell(aim)
-			u.path = paths.get_point_path(a,b)
+			var grid := swimmer_paths if u.k == 7 else paths
+			var a := _cell(p,grid)
+			var b := _cell(aim,grid)
+			u.path = grid.get_point_path(a,b)
 			if u.path.size() > 1:
 				u.path.remove_at(0)
 		while not u.path.is_empty() and p.distance_to(u.path[0]) < .34:
@@ -258,7 +314,7 @@ func _walk(u:Dictionary,dt:float):
 			steer += (p-other.p).normalized()*(.67-sqrt(dist))
 	delta = (delta+steer.limit_length(.8)).normalized()
 	u.angle = lerp_angle(u.angle,delta.angle(),minf(1.0,dt*14))
-	var speed:float = BUGS[u.k][4]
+	var speed:float = BUGS[u.k][4] * (0.84 if mode == "gather" else 1.0)
 	u.p += delta*minf(p.distance_to(aim),speed*dt)
 	u.step += speed*dt*11
 	u.moving = true
@@ -271,7 +327,7 @@ func _brain(u:Dictionary,dt:float):
 	var gatherer:bool = ally and u.k < 2 and not plants.is_empty()
 	var guard:bool = not ally and (mode == "rescue" or u.queen or u.sentry)
 	var reach := 3.0 if u.k == 4 else (.98 if u.queen else .72)
-	var radius := .83 if gatherer else (3.65 if guard else (7.2 if u.k == 6 else 4.6))
+	var radius := .83 if gatherer else (4.15 if guard else (7.2 if u.k == 6 else 4.6))
 	var rival:Dictionary = {}
 	if u.k != 1 and not u.cargo:
 		for b in units:
@@ -280,13 +336,13 @@ func _brain(u:Dictionary,dt:float):
 				if d < radius:
 					radius = d
 					rival = b
-	if not rival.is_empty():
+	if not rival.is_empty() and (u.k in [1,4,7] or not water(rival.p)):
 		u.dest = rival.p
 		if radius <= reach:
 			u.angle = u.p.angle_to_point(rival.p)
 			if u.wait <= 0:
-				u.wait = .62
-				rival.hp -= BUGS[u.k][5]
+				u.wait = .94
+				rival.hp -= BUGS[u.k][5] * (2 if u.get("hero",false) else 1)
 				rival.flash = .14
 				effect.emit(rival.p,"hit","")
 				if rival.hp <= 0:
@@ -294,8 +350,11 @@ func _brain(u:Dictionary,dt:float):
 					if ally:
 						dew += 1
 						defeated += 1
+						_say(u,"One down!")
 						if rival.queen:
 							queen_alive = false
+					if not ally:
+						lost += 1
 					effect.emit(rival.p,"dew" if ally else "lost","+1" if ally else "")
 			return
 	elif gatherer:
@@ -306,7 +365,7 @@ func _brain(u:Dictionary,dt:float):
 		u.dest = rally
 	elif ally and mode == "rescue":
 		u.dest = captive
-	elif ally and (u.k == 6 or (mode == "survive" and u.k == 3)):
+	elif ally and (u.k == 6 or mode in ["survive","gather"]):
 		u.dest = Vector2(7.0+(u.id%4)*1.4,4.0+(u.id*5%13))
 	else:
 		if (u.dest.x > 3.0 and not ally) or (u.dest.x < 29.0 and ally):
@@ -315,6 +374,7 @@ func _brain(u:Dictionary,dt:float):
 			if ally:
 				enemy_hp = maxi(0,enemy_hp-BUGS[u.k][6])
 			else:
+				pristine = false
 				hp = maxi(0,hp-maxi(8,BUGS[u.k][6]))
 			effect.emit(u.p,"breach","")
 			u.hp = 0
@@ -330,19 +390,19 @@ func tick(dt:float):
 		cooldown[i] = maxf(0,cooldown[i]-dt)
 	next_drop -= dt
 	if next_drop <= 0 and not plants.is_empty():
-		next_drop = 4.15
+		next_drop = 7.3 if level == 0 and not skirmish else 4.7
 		if drops.size() < plants.size()*3:
 			_drop(plants[rng.randi_range(0,plants.size()-1)])
 	if mode != "rescue":
 		countdown -= dt
 		if countdown <= 0 and population(-1) < LIMIT:
-			countdown = (6.8 if skirmish else float(info[6]))/(difficulty*minf(1.42,1.0+elapsed/250))
+			countdown = (6.8 if skirmish else float(info[6])*(1.34 if level >= 3 else 1.0))/(difficulty*minf(1.21,1.0+elapsed/680))
 			wave += 1
 			var k:int = [0,0,2,0,3,2,0,4,2,5][(wave-1)%10]
-			if level < 3 and not skirmish:
-				k = 2 if wave%5==0 else 0
+			if level < 4 and not skirmish:
+				k = 2 if wave%5==0 else (3 if level == 3 and wave%2==0 else 0)
 			_spawn(k,-1,FOES[(wave*3)%4])
-			if (mode in ["survive","boss"] or skirmish or level >= 5) and wave%3 == 0:
+			if (mode in ["survive","boss"] or skirmish or level >= 5) and wave%5 == 0:
 				_spawn(3,-1,FOES[wave%4])
 	for u in units:
 		if u.hp > 0:
@@ -354,15 +414,15 @@ func tick(dt:float):
 		for u in units:
 			if u.team == 1 and u.p.distance_to(captive) < .96:
 				result = 1
-		if elapsed >= RESCUE_LIMIT:
+		if elapsed >= rescue_limit:
 			result = -1
-	elif (mode == "gather" and nectar >= info[3]) or (mode == "survive" and elapsed >= info[3]) or (enemy_hp <= 0 and not queen_alive and mode in ["attack","boss","survive"]):
+	elif (mode == "gather" and nectar >= info[3]) or (mode == "survive" and elapsed >= info[3]) or (enemy_hp <= 0 and not queen_alive and mode in ["attack","boss"]):
 		result = 1
 
 
-func _cell(p:Vector2) -> Vector2i:
+func _cell(p:Vector2,grid := paths) -> Vector2i:
 	var center := Vector2i((p*2).round()).clamp(Vector2i(4,4),Vector2i(61,36))
-	if not paths.is_point_solid(center):
+	if not grid.is_point_solid(center):
 		return center
 	for r in range(1,14):
 		var best := INF
@@ -370,7 +430,7 @@ func _cell(p:Vector2) -> Vector2i:
 		for x in range(-r,r+1):
 			for y in range(-r,r+1):
 				var c := center+Vector2i(x,y)
-				if paths.is_in_boundsv(c) and not paths.is_point_solid(c) and c.distance_squared_to(center) < best:
+				if grid.is_in_boundsv(c) and not grid.is_point_solid(c) and c.distance_squared_to(center) < best:
 					best = c.distance_squared_to(center)
 					nearest = c
 		if nearest != center:

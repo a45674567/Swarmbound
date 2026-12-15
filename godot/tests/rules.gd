@@ -17,14 +17,14 @@ func _initialize():
 		if game.nectar > 0:
 			break
 	check(game.nectar == 3 and game.brought == 3,"delivery worth three")
-	check(game.hatch(1) == "" and game.nectar == 0 and game.brought == 3,"spending nectar")
+	check(game.hatch(1) == "" and game.nectar == 1 and game.brought == 3,"spending nectar")
 	check(not game.pulse(),"no heal without dew")
 	var rescue := Colony.new(1)
 	check(rescue.hatch(1) != "" and rescue.nectar == 12, "no bees without flowers")
 	for frame in 10*60*30+2:
 		rescue.tick(1.0/30)
 	check(rescue.hp == 100 and rescue.result == -1,"guards stay home and rescue expires")
-	for index in [2,3,8,11]:
+	for index in [2,3,8,12]:
 		var s := Colony.new(index)
 		for frame in 30*200:
 			s.tick(1.0/30)
