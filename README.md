@@ -6,15 +6,18 @@ Lead a colony of tiny blue ants through a garden of giant daisies. Collect necta
 
 ## Play
 
+**[Download the 0.6 prerelease](https://github.com/a45674567/Swarmbound/releases/tag/v0.6.0)** · [New mechanics, screenshots and test record](docs/roadmap.md)
+
 Open [the Godot project](godot/project.godot) in **Godot 4.7.2** and press **F5**. For a packaged copy, check [GitHub Releases](https://github.com/a45674567/Swarmbound/releases).
 
-- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/746dc0dc65e71289edffaa70dd0e25ab2be886ab/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
+- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/dd64c88ae78e7720d602917277c6f9046211bdc9/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
+- [Mac universal ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/dd64c88ae78e7720d602917277c6f9046211bdc9/Swarmbound-macOS.zip) supports Apple silicon and Intel. The app is ad hoc signed and lacks Apple notarization, so macOS may block the first launch.
 - On Windows or Linux, extract the entire archive. Keep the executable and its matching `.pck` together. Linux users may need to run `chmod +x Swarmbound-Linux`.
 - For the Web build, extract the archive and run `python3 -m http.server 3000 --bind 127.0.0.1` in its directory. Open [localhost:3000](http://localhost:3000) in a WebGL 2 browser. Landscape orientation works best on phones. A hardware-accelerated graphics driver is recommended.
 
-Choose **Play Story** and select the first green marker. Choose the ant portrait and click one of the four arrows by the left hive. Each free worker uses the entrance you picked. Ants bring loose nectar to the closest hive opening. Bees cost two nectar and fly directly to flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
+Choose **Play Story** and select the first green marker. Read the briefing and tap **Begin mission**. Tap the field to skip the opening shot. Choose the ant portrait and click one of the four arrows by the left hive. Each free worker uses the entrance you picked. Ants bring loose nectar to the closest hive opening. Bees cost two nectar and fly directly to flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
 
-![Opening camera move](docs/godot-intro.jpg)
+![Opening camera move](docs/0.6/newintro.jpg)
 
 ## Colony controls
 
@@ -32,13 +35,13 @@ Choose **Play Story** and select the first green marker. Choose the ant portrait
 | Android Back | Cancel an entrance selection, pause or resume a battle, or return to the previous screen. |
 | M | Toggle audio. |
 
-The colony can support 20 bugs. Defeated enemies give blue drops. On rescue missions, reach the blue ring before the timer expires. There are no flowers and the red bugs guard their territory. Beetles and other fighters can damage the red hive by entering one of its openings. In survival missions, protect your hive until time runs out. Bees also gather from water lilies, and the Water Beetle can swim over the pond. In the finale you must also defeat the Queen.
+The colony can support 20 bugs. Defeated enemies give blue drops. On rescue missions, reach the blue ring before the timer expires. Outer exits send ants for finite nectar supplies. Middle exits send them directly toward the captive. Gold and blue trails preview their paths. Beetles and other fighters can damage the red hive by entering one of its openings. In survival missions, protect your hive until time runs out. Bees also gather from water lilies, and the Water Beetle can swim over the pond. In the finale you must also defeat the Queen.
 
-After the first victory, the map offers both a rescue and an attack. A rescue adds a species to your colony, including on previous maps. The late battles are much easier if you bring the rescued fighters. You can replay cleared missions for a flawless medal by keeping your hive undamaged. Each campaign win adds one essence per defeated enemy and ten more for a flawless victory. At 1,000 essence the first bug you hatch in each story mission has double health and attack. **Status** shows your progress.
+After the first victory, the map offers both a rescue and an attack. A rescue adds a species to your colony, including on previous maps. The late battles are much easier if you bring the rescued fighters. Each win adds one essence per defeated enemy and ten more for the mission medal. Keep the hive undamaged on defense and harvests, return with nectar on rescues, or breach one opening three times in eight seconds on attacks. After Sunset Patrol, try a hero until your next victory with a new hatch. At 1,000 essence the first bug you hatch in each story mission has double health and attack. **Status** shows your progress.
 
 ![The choice after the first mission](docs/godot-branch.jpg)
 
-Progress and preferences are saved locally in `user://garden.cfg`. Web and native installations have separate saves. The opening camera moves can be disabled in Options.
+Progress and preferences are saved locally in `user://garden.cfg`. Web and native installations have separate saves. Options can disable the intro and switch between Full and Light graphics. Mobile and Web default to Light.
 
 ![Wild Meadow skirmish](docs/godot-meadow.jpg)
 
@@ -51,12 +54,15 @@ cd godot
 godot --headless --import
 godot --headless --script tests/rules.gd
 godot --headless --script tests/profile.gd
+godot --headless --script tests/tactics.gd
+godot --headless --script tests/main_path.gd
 godot --headless --script tests/campaign.gd
 godot --headless --script tests/controls.gd
 mkdir -p ../play ../../builds
 godot --headless --export-release Web
 godot --headless --export-release Linux
 godot --headless --export-release Windows
+godot --headless --export-release macOS
 ```
 
 For Android, install the standard Godot Android release template and configure the Android SDK and Java paths in the editor. Run `godot --script tests/android.gd` with a 1280×720 graphical display for the simulated touch and Back checks. Use Android SDK Build Tools 35 or later for alignment and signing. The preset exports an unsigned intermediate. Keep the keystore outside the repository and use the same signing certificate when updating an existing installation.
@@ -73,6 +79,7 @@ zipalign -c -P 16 4 Swarmbound-Android.apk
 - [colony.gd](godot/colony.gd) handles pathfinding, combat, nectar, population and objectives at 30 ticks per second.
 - [garden.gd](godot/garden.gd) builds terrain, plants, animated insects and the camera.
 - [profile.gd](godot/profile.gd) tracks branches, rescues, essence and medals, and imports saves from 0.2.
+- [story.gd](godot/story.gd) supplies chapter text, branching dialogue and mission briefings.
 - [main.gd](godot/main.gd) handles menus, input, saving, sound and mission feedback.
 - The original [JavaScript prototype](docs/legacy.md) remains available separately in the repository root. Its controls, levels and saves are different.
 
