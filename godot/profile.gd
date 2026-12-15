@@ -6,6 +6,10 @@ const HERO_COST := 1000
 var cleared := 0
 var medals := 0
 var essence := 0
+var trial_used := false
+
+func trial_ready() -> bool:
+	return done(3) and not trial_used and essence < HERO_COST
 
 func read(config:ConfigFile):
 	# Versions through 0.2 saved a count of consecutive victories.
@@ -14,9 +18,11 @@ func read(config:ConfigFile):
 	if legacy == 12 and not config.has_section_key("profile","missions"):
 		cleared = (cleared & ~(1 << 11)) | (1 << 12)
 	medals = config.get_value("profile","flawless",0)
+	trial_used = config.get_value("profile","trial_used",false)
 	essence = config.get_value("profile","essence",0)
 
 func write(config:ConfigFile):
+	config.set_value("profile","trial_used",trial_used)
 	config.set_value("profile","missions",cleared)
 	config.set_value("profile","flawless",medals)
 	config.set_value("profile","essence",essence)
@@ -45,14 +51,17 @@ func setup(game:Colony):
 	if not game.skirmish:
 		game.rescued = rescued_bugs()
 		game.available = Colony.BUGS.size()
-		game.hero = essence >= HERO_COST
+		game.trial = trial_ready()
+		game.hero = game.trial or essence >= HERO_COST
 
 func record(game:Colony) -> int:
 	if game.skirmish or game.result != 1:
 		return 0
 	var reward := game.defeated
 	cleared |= 1 << game.level
-	if game.pristine:
+	if game.trial and game.created > 0:
+		trial_used = true
+	if game.medal_earned():
 		medals |= 1 << game.level
 		reward += 10
 	essence += reward

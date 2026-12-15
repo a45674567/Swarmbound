@@ -2,6 +2,7 @@ extends Node
 
 const FONT = preload("res://art/title.ttf")
 const BODY = preload("res://art/body.ttf")
+const Story = preload("res://story.gd")
 const MEDAL = preload("res://medallion.gd")
 const GOLD := Color("ffdc6a")
 const IVORY := Color("fff5c7")
@@ -36,6 +37,8 @@ var right_drag := false
 var drag_origin := Vector2.ZERO
 var save := ConfigFile.new()
 var buttons:Array[Button] = []
+var route_cache := {}
+var route_signature := ""
 var vignette:ShaderMaterial
 
 func _ready():
@@ -97,7 +100,7 @@ func _reset(name_of_view:String):
 		ui.remove_child(node)
 		node.queue_free()
 	overlay = null
-	garden.visible = view in ["play","pause","help","result","victory"]
+	garden.visible = view in ["play","pause","help","result","victory","ending"]
 
 func _image(tex:Texture2D):
 	var picture := TextureRect.new()
@@ -206,7 +209,10 @@ func _map():
 		var name_of_level:String = Colony.LEVELS[i][0]
 		if Colony.LEVELS[i][1] == "rescue":
 			name_of_level = "Rescue "+Colony.BUGS[Colony.LEVELS[i][3]][0]
-		var b := _btn(str(i+1),int(p.x)-29,int(p.y)-29,58,58,_start.bind(i),"done" if done else ("go" if opened else "lock"),26)
+		var b := _btn("",int(p.x)-29,int(p.y)-29,58,58,_brief.bind(i),"done" if done else ("go" if opened else "lock"),26)
+		var icon := Control.new()
+		_rect(icon,p.x-28,p.y-28,56,56)
+		icon.draw.connect(_symbol.bind(icon,i,opened))
 		b.tooltip_text = name_of_level if opened else "Complete "+Colony.LEVELS[Profile.PREVIOUS[i]][0]
 		b.disabled = not opened
 		if not opened:
@@ -218,6 +224,56 @@ func _map():
 			_rect(star,p.x-23,p.y+9,46,46)
 			star.draw.connect(_star.bind(star,Vector2(23,23),20.0))
 	_label("%d / 13 complete"%profile.total(profile.cleared),14,655,244,48,26)
+
+func _symbol(canvas:Control,i:int,opened:bool):
+	var mode:String = Colony.LEVELS[i][1]
+	var c := IVORY if opened else Color("ffda8a99")
+	var center := Vector2(28,28)
+	match mode:
+		"gather":
+			for n in 7:
+				canvas.draw_circle(center+Vector2.from_angle(n*TAU/7)*11,5,c,true,-1,true)
+			canvas.draw_circle(center,7,Color("ffb724"),true,-1,true)
+		"survive":
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(14,14),Vector2(42,14),Vector2(40,33),Vector2(28,45),Vector2(16,33)]),c)
+			canvas.draw_line(Vector2(28,19),Vector2(28,36),BROWN,3,true)
+		"rescue":
+			for n in 4:
+				canvas.draw_arc(center,14,n*PI/2,n*PI/2+1.22,16,BLUE if opened else c,5,true)
+			canvas.draw_circle(center,5,c,true,-1,true)
+		"boss":
+			canvas.draw_colored_polygon(PackedVector2Array([Vector2(11,18),Vector2(22,26),Vector2(28,11),Vector2(34,26),Vector2(45,18),Vector2(40,39),Vector2(16,39)]),c)
+		_:
+			for sign_x in [-1,1]:
+				canvas.draw_line(center+Vector2(12*sign_x,-12),center-Vector2(12*sign_x,-12),c,5,true)
+				canvas.draw_line(center+Vector2(-13*sign_x,4),center+Vector2(-4*sign_x,13),c,3,true)
+	canvas.draw_circle(Vector2(49,7),13,BROWN,true,-1,true)
+	canvas.draw_string(FONT,Vector2(36,13),str(i+1),HORIZONTAL_ALIGNMENT_CENTER,26,17,c)
+
+func _brief(i:int):
+	_reset("brief")
+	_image(preload("res://art/map.webp"))
+	var m:Array = Colony.LEVELS[i]
+	var chapter:int = Story.CHAPTER[i]
+	_panel(m[0],822,620)
+	_label("Chapter %d   ·   %s"%[chapter+1,Story.TITLES[chapter]],245,131,790,35,22,BLUE)
+	_label(Story.line(i,profile),250,176,780,87,24,IVORY,true)
+	_label(Story.KIND[m[1]]+"   ·   "+Story.goal(i),245,272,790,42,27,GOLD)
+	var rows := [["Supplies","%d nectar"%m[5]+("   ·   3 loose drops" if m[1] == "rescue" else "")],
+		["Watch for",Story.THREATS[i]],["Reward",Story.reward(i)],["Medal",Colony.MEDALS[m[1]][1]]]
+	for j in rows.size():
+		_label(rows[j][0],298,332+42*j,140,36,20,GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_label(rows[j][1],459,332+42*j,551,36,20,IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var tip := "Choose an exit to guide your first hatch."
+	if m[1] == "rescue":
+		tip = "Outer exits send ants for nectar. Middle exits send them to the rescue."
+	elif i >= 5:
+		tip = "Nursery bonus   ·   With 9 nectar, Little Beetles recharge in 4 seconds."
+	if profile.trial_ready():
+		tip = "Hero trial   ·   Your first hatch gains double health and attack until victory."
+	_label(tip,245,510,790,38,19,BLUE,true)
+	_btn("Map",377,570,188,62,_map)
+	_btn("Begin mission",596,569,306,63,_start.bind(i),"go",30)
 
 func _star(canvas:Control,p:Vector2,r:float):
 	var points := PackedVector2Array()
@@ -231,9 +287,9 @@ func _status():
 	_reset("status")
 	_image(preload("res://art/map.webp"))
 	_panel("Colony Status",730,582)
-	_label("%d of 13 missions     ·     %d flawless"%[profile.total(profile.cleared),profile.total(profile.medals)],280,163,720,53,29)
+	_label("%d of 13 missions     ·     %d medals"%[profile.total(profile.cleared),profile.total(profile.medals)],280,163,720,53,29)
 	_label("%d / 1000 essence"%profile.essence,290,230,700,49,32,BLUE)
-	_label("Your first hatch has double health and attack." if profile.essence >= Profile.HERO_COST else "Reach 1000 essence to hatch a hero in each mission.",295,283,690,46,21,IVORY,true)
+	_label("Your first hatch has double health and attack." if profile.essence >= Profile.HERO_COST else ("Your hero trial is ready for the next mission!" if profile.trial_ready() else "Reach 1000 essence to hatch a hero in each mission."),295,283,690,46,21,IVORY,true)
 	_label("Rescued bugs",300,344,680,44,27,GOLD)
 	for j in 5:
 		var i:int = [1,4,6,9,11][j]
@@ -309,6 +365,8 @@ func _start(index:int, free := false):
 	remaining = 0
 	speed = 1
 	garden.visible = true
+	route_cache.clear()
+	route_signature = ""
 	garden.build(game,not reduced)
 	_play()
 
@@ -373,13 +431,32 @@ func _finish():
 		_store()
 	_sound("win" if game.result == 1 else "lost")
 	if game.result != 1 or reduced:
-		_result()
+		_after_victory()
 		return
 	garden.reset_camera()
 	view = "victory"
 	victory_time = 2.4
 	for b in actions + buttons:
 		b.disabled = true
+
+func _after_victory():
+	if game.mode != "boss" or game.result != 1:
+		_result()
+		return
+	_reset("ending")
+	var home := Colony.new(0)
+	home.units[0].cargo = true
+	for k in range(1,8):
+		if game.unlocked(k):
+			home._spawn(k,1,Vector2(10.8+(k%3)*.91,9.5+(k/3)*.84))
+	garden.build(home,false)
+	garden.inspect(Vector2(10.55,10.7),3.15)
+	var shade := ColorRect.new()
+	shade.color = Color("211206dd")
+	_rect(shade,0,489,1280,231)
+	_label("Home under the daisies",120,500,1040,57,41,GOLD)
+	_label("Pip set the last drop beside the first. “Breakfast, everyone!”",115,557,1050,48,24,IVORY,true)
+	_btn("Mission results",484,620,312,62,_result,"go",27)
 
 func _result():
 	_reset("result")
@@ -394,8 +471,10 @@ func _result():
 	var line:String = "Skirmish" if game.skirmish else game.info[0]
 	if win and game.mode == "rescue":
 		line = Colony.BUGS[game.info[3]][0]+" joined your colony!"
-	elif win and game.pristine:
-		line = "Flawless! Your hive is unharmed."
+	elif win and game.medal_earned():
+		line = Colony.MEDALS[game.mode][0]+" medal earned!"
+	if win and not game.skirmish and game.level == 3 and profile.trial_ready():
+		line = "Your hero trial is ready!"
 	_label(line,320,148,640,52,30)
 	var detail := "Hive health    %d%%"%game.hp if game.skirmish else "+%d essence     ·     %d / 1000"%[award,profile.essence]
 	_label(detail,330,211,620,44,26,BLUE)
@@ -403,10 +482,12 @@ func _result():
 	for i in stats.size():
 		_label(stats[i][0],425,279+42*i,340,40,22,IVORY,true).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_label(str(stats[i][1]),755,279+42*i,90,40,23,GOLD)
+	if win and not game.skirmish:
+		_label((Colony.MEDALS[game.mode][0]+"   ·   +10 medal bonus") if game.medal_earned() else Colony.MEDALS[game.mode][1],315,484,650,35,20,GOLD)
 	var onward := win and not game.skirmish and not last
 	_btn("Menu" if game.skirmish else "Map",383,531,190,62,_home if game.skirmish else _map)
 	var followup := game.level+1 if onward and profile.open(game.level+1) else game.level
-	_btn("Next Mission" if followup != game.level else "Play Again",604,531,292,62,_start.bind(followup,game.skirmish),"go",29)
+	_btn("Next Mission" if followup != game.level else "Play Again",604,531,292,62,(_brief.bind(followup) if followup != game.level else _start.bind(game.level,game.skirmish)),"go",29)
 
 func _message(words:String):
 	note = words
@@ -449,11 +530,14 @@ func _process(dt:float):
 	clock += dt
 	if overlay:
 		overlay.queue_redraw()
+	if view == "ending":
+		garden.draw_game(dt)
+		return
 	if view == "victory":
 		victory_time -= dt
 		garden.draw_game(dt)
 		if victory_time <= 0:
-			_result()
+			_after_victory()
 		return
 	if view != "play":
 		return
@@ -463,7 +547,7 @@ func _process(dt:float):
 	vignette.set_shader_parameter("dawn",minf(1,garden.intro))
 	remaining -= dt
 	for f in effects:
-		f.age += dt
+		f.age += dt*speed
 	effects = effects.filter(func(f): return f.age < (2.1 if f.kind == "speech" else .94))
 	for b in actions:
 		b.wait = ceili(game.cooldown[b.k])
@@ -477,7 +561,7 @@ func _input(e:InputEvent):
 		return
 	if view == "victory" and ((e is InputEventKey or e is InputEventMouseButton) and e.pressed):
 		get_viewport().set_input_as_handled()
-		_result()
+		_after_victory()
 		return
 	if right_drag and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and not e.pressed:
 		right_drag = false
@@ -497,8 +581,9 @@ func _back():
 	match view:
 		"play": _pause()
 		"pause","help": _play()
-		"status": _map()
-		"victory": _result()
+		"status","brief": _map()
+		"victory": _after_victory()
+		"ending": _result()
 		"result": _home() if game.skirmish else _map()
 		"home":
 			if OS.has_feature("android"):
@@ -593,14 +678,14 @@ func _paint():
 		_resources()
 		_health(game.hp,17,GOLD)
 		_txt("Mission complete!",Vector2(640,35),33,Color("c4ff73"))
-		if game.pristine:
+		if game.medal_earned():
 			var pos := Vector2(640,174)
 			overlay.draw_circle(pos,64,BROWN,true,-1,true)
 			overlay.draw_circle(pos,60,GOLD,true,-1,true)
 			overlay.draw_circle(pos,55,Color("ac4c16"),true,-1,true)
 			_star(overlay,pos,49)
-			_txt("Flawless",Vector2(640,273),43,GOLD)
-			_txt("Your hive is undamaged.",Vector2(640,319),24)
+			_txt(Colony.MEDALS[game.mode][0],Vector2(640,273),43,GOLD)
+			_txt(Colony.MEDALS[game.mode][1],Vector2(640,319),24)
 		_txt("Victory!",Vector2(640,441),53,Color("c4ff73"))
 		return
 	if view != "play":
@@ -618,6 +703,16 @@ func _paint():
 		_txt("A beautiful day to gather nectar!" if game.mode == "gather" else _lesson(),Vector2(640,682),24)
 		_txt("Tap to skip",Vector2(1180,682),19,GOLD)
 		return
+	if game.mode in ["attack","boss"] and not game.skirmish:
+		for i in 4:
+			var origin:Vector2 = garden.screen(Colony.FOES[i],.45)
+			var points:int = game.breach_times[i].size()
+			if not points:
+				continue
+			for j in 3:
+				var point := origin+Vector2((j-1)*15,-18)
+				overlay.draw_circle(point,7,BROWN,true,-1,true)
+				overlay.draw_circle(point,5,GOLD if j < points else Color("805744"),true,-1,true)
 	for d in game.drops:
 		var center:Vector2 = garden.screen(d.p,.17+.06*sin(clock*4+d.p.x))
 		_spark(center,5.1*garden.zoom,Color("ffd039"))
@@ -663,10 +758,16 @@ func _paint():
 	if game.order_time > 0:
 		overlay.draw_arc(garden.screen(game.rally),25+sin(clock*6)*4,0,TAU,36,IVORY,2,true)
 	if pending >= 0:
+		if pending == 0 and game.mode == "rescue":
+			var signature := str(game.drops)
+			if signature != route_signature:
+				route_signature = signature
+				for lane in 4:
+					route_cache[lane] = game.worker_route(lane)
 		for i in Colony.HOMES.size():
 			var p := _exit_point(i)
 			if pending == 0 and game.mode == "rescue":
-				var route := game.worker_route(i)
+				var route:PackedVector2Array = route_cache[i]
 				var tint := GOLD if i in [0,3] and not game._nearest_drop(Colony.HOMES[i]).is_empty() else BLUE
 				for j in range(1,route.size(),2):
 					overlay.draw_circle(garden.screen(route[j],.18),3.5,tint,true,-1,true)
@@ -686,8 +787,8 @@ func _paint():
 	if pending >= 0:
 		hint = "Choose an arrow to hatch your "+Colony.BUGS[pending][0]+"."
 		if pending == 0 and game.mode == "rescue":
-			hint = "Gold trails lead to nectar. Blue trails lead to your friend."
-	_txt(hint,Vector2(640,578),23)
+			hint = "Gold trails lead to nectar. Blue trails lead to your friend." if not game._nearest_drop(Colony.HOMES[0]).is_empty() else "All free ants now head for your friend."
+	_txt(hint,Vector2(640,626 if game.mode == "rescue" else 578),23)
 
 func _exit_point(i:int) -> Vector2:
 	return garden.screen(Colony.HOMES[i]+Vector2(1.54,0))
@@ -739,7 +840,7 @@ func _goal():
 			subtitle = "Each drop is worth 3 points."
 		"rescue":
 			title = "Rescue the %s!"%Colony.BUGS[game.info[3]][0]
-			subtitle = "No flowers. Limited nectar."
+			subtitle = "Nectar delivered   ·   Medal secured" if game.brought else "No flowers. Limited nectar."
 		"boss":
 			if game.queen_alive:
 				title = "Defeat the Queen and her hive!"
@@ -765,7 +866,13 @@ func _lesson() -> String:
 		tips[1] = "The red bugs guard their ground. Send a group to break through."
 	if game.mode == "attack" or game.mode == "boss":
 		tips[0] = "Send beetles through any opening on the right to damage the hive."
-	if game.mode == "attack" and game.enemy_hp <= 30:
+	if game.mode in ["attack","boss"] and not game.skirmish:
+		tips[2] = "Breach the same opening three times in eight seconds for a medal."
+		if game.level >= 5:
+			tips[1] = "Stock 9 nectar before hatching a Little Beetle for faster recovery."
+	if game.mode == "boss" and game.unlocked(7):
+		tips[0] = "Water Beetles from the upper exits can take the stream."
+	if game.level == 2 and game.mode == "attack" and not game.skirmish:
 		tips[1] = "Their hive is unfinished. Each Little Beetle takes off 10%."
 	if game.mode == "survive":
 		tips[0] = "Guard your entrances until the timer runs out."

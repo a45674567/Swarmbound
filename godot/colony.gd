@@ -71,6 +71,23 @@ var lost := 0
 var created := 0
 var pristine := true
 var hero := false
+var trial := false
+var rescue_started := false
+const MEDALS = {
+	"rescue":["Provisioner","Bring nectar home before freeing your friend."],
+	"attack":["Breakthrough","Send 3 bugs through one entrance in 8 seconds."],
+	"boss":["Breakthrough","Send 3 bugs through one entrance in 8 seconds."],
+	"gather":["Flawless","Keep your hive undamaged."],
+	"survive":["Flawless","Keep your hive undamaged."]
+}
+
+func medal_earned() -> bool:
+	if mode == "rescue":
+		return brought > 0
+	if mode in ["attack","boss"]:
+		return pressure >= 3
+	return pristine
+
 var rescued := 255
 var pressure := 0
 var breach_times := [[],[],[],[]]
@@ -238,6 +255,9 @@ func hatch(k:int) -> String:
 	spent += BUGS[k][1]
 	created += 1
 	cooldown[k] = BUGS[k][2]
+	# A stocked nursery lets even a small colony deploy a second beetle sooner.
+	if not skirmish and level >= 5 and mode != "rescue" and k == 2 and nectar >= 6:
+		cooldown[k] = 4.0
 	var lane := exit_index if exit_index >= 0 else spawn_id%4
 	var h:Vector2 = HOMES[lane]
 	var new_bug := _spawn(k,1,h)
@@ -437,7 +457,7 @@ func _brain(u:Dictionary,dt:float):
 		if u.wind <= 0:
 			_impact(u,reach)
 		return
-	if mode == "rescue" and ally and created == 0 and order_time <= 0:
+	if mode == "rescue" and not rescue_started:
 		return
 	u.braced = false
 	var radius := .83 if gatherer else (4.15 if guard else (7.2 if u.k == 6 else 4.6))
@@ -497,6 +517,8 @@ func tick(dt:float):
 	if result != 0:
 		return
 	elapsed += dt
+	if mode == "rescue" and (created > 0 or order_time > 0):
+		rescue_started = true
 	order_time = maxf(0,order_time-dt)
 	for i in available:
 		cooldown[i] = maxf(0,cooldown[i]-dt)
@@ -523,8 +545,11 @@ func tick(dt:float):
 				lane = coverage.find(coverage.min())
 			var raider := _spawn(k,-1,FOES[lane])
 			raider.raid = lane
-			if (mode in ["survive","boss"] or skirmish or level >= 5) and wave%5 == 0:
+			if (mode in ["survive","boss"] or skirmish or level >= 5) and wave%5 == 0 and population(-1) < LIMIT:
 				_spawn(3,-1,FOES[wave%4])
+	for times in breach_times:
+		while times.size() and elapsed-times.front() > 8:
+			times.pop_front()
 	for u in units:
 		if u.hp > 0:
 			_brain(u,dt)

@@ -48,6 +48,9 @@ func _initialize():
 	await capture("status")
 	await click(639,565)
 	await click(225,520)
+	check(app.view == "brief","Mission briefing")
+	await capture("brief")
+	await click(747,597)
 	check(app.view == "play","Start the first mission")
 	if app.view != "play":
 		quit(1)

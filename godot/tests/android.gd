@@ -27,6 +27,8 @@ func _initialize():
 	await tap(Vector2(990,225))
 	check(app.view == "map","Touch opens mission map")
 	await tap(Vector2(225,520))
+	check(app.view == "brief","Touch opens briefing")
+	await tap(Vector2(747,597))
 	check(app.view == "play","Touch starts a mission")
 	if app.view != "play":
 		quit(1)
