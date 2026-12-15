@@ -53,6 +53,8 @@ func _initialize():
 		quit(1)
 		return
 	await capture("intro")
+	await click(640,356)
+	check(app.garden.intro <= 0,"Skip intro")
 	await click(45,93)
 	check(app.pending == 0 and app.game.population() == 1,"Choose an ant before committing to the hatch")
 	await capture("choose")

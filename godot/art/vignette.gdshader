@@ -11,7 +11,7 @@ void fragment() {
 	vec2 p = UV - .5;
 	float edge = smoothstep(.08,.46,dot(p,p));
 	float light = 1.-smoothstep(.0,.85,length(UV-vec2(.69,-.12)));
-	vec3 glow = max(soft-.54,0.)*.39 + max(haze-.46,0.)*.29;
+	vec3 glow = max(soft-.54,0.)*.23 + max(haze-.46,0.)*.18;
 	col = mix(col,soft, .058+edge*.18)+glow;
 	col *= 1.-edge*.46;
 	if (night) {
@@ -22,7 +22,7 @@ void fragment() {
 	} else if (pond) {
 		col = mix(col,vec3(.9,.87,.72),.11+light*.11);
 	} else {
-		col += vec3(.98,.60,.25) * (.035+light*.10);
+		col += vec3(.98,.60,.25) * (.025+light*.075);
 	}
 	col = mix(col,vec3(dot(col,vec3(.3,.59,.11))),.09);
 	col = mix(col,night ? vec3(.53,.38,.83) : vec3(.89,.48,.79),dawn*.25);

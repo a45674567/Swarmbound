@@ -44,6 +44,7 @@ func _ready():
 	save.load("user://garden.cfg")
 	profile.read(save)
 	muted = save.get_value("profile","muted",false)
+	garden.light_mode = save.get_value("profile","light_mode",garden.light_mode)
 	reduced = save.get_value("profile","reduced",false)
 	for key in ["born","hit","food","pickup","dew","lost","win","breach"]:
 		sounds[key] = load("res://art/"+key+".wav")
@@ -63,6 +64,7 @@ func _store():
 	profile.write(save)
 	save.set_value("profile","muted",muted)
 	save.set_value("profile","reduced",reduced)
+	save.set_value("profile","light_mode",garden.light_mode)
 	save.save("user://garden.cfg")
 
 func _sound(key:String):
@@ -260,14 +262,15 @@ func _skirmish():
 func _options():
 	_reset("options")
 	_image(preload("res://art/title.webp"))
-	_panel("Options",540,504)
+	_panel("Options",540,566)
 	_btn("Sound   "+("Off" if muted else "On"),452,218,376,60,func(): _toggle_sound(); _options())
 	_btn("Camera intro   "+("Off" if reduced else "On"),452,296,376,60,func(): reduced = not reduced; _store(); _options())
 	if OS.has_feature("android"):
 		_btn("Field Guide",452,374,376,60,_guide)
 	else:
 		_btn("Toggle fullscreen",452,374,376,60,_full)
-	_btn("Back",534,493,212,60,_home,"go")
+	_btn("Graphics   "+("Light" if garden.light_mode else "Full"),452,452,376,60,func(): garden.light_mode = not garden.light_mode; _store(); _options())
+	_btn("Back",534,540,212,60,_home,"go")
 
 func _toggle_sound():
 	muted = not muted
@@ -455,6 +458,8 @@ func _process(dt:float):
 	if view != "play":
 		return
 	garden.draw_game(dt)
+	for control in buttons + actions:
+		control.visible = garden.intro <= 0
 	vignette.set_shader_parameter("dawn",minf(1,garden.intro))
 	remaining -= dt
 	for f in effects:
@@ -466,6 +471,10 @@ func _process(dt:float):
 		b.queue_redraw()
 
 func _input(e:InputEvent):
+	if view == "play" and garden.intro > 0 and e is InputEventMouseButton and e.pressed:
+		garden.reset_camera()
+		get_viewport().set_input_as_handled()
+		return
 	if view == "victory" and ((e is InputEventKey or e is InputEventMouseButton) and e.pressed):
 		get_viewport().set_input_as_handled()
 		_result()
@@ -575,7 +584,7 @@ func _paint():
 					var start := clock*1.9+j*TAU/3
 					overlay.draw_arc(STOPS[i],38+sin(clock*4)*2,start,start+1.72,26,Color("fff595"),6,true)
 		return
-	for i in (57 if view == "home" else 22):
+	for i in (57 if view == "home" else (9 if garden.light_mode else 27)):
 		var p := Vector2(fposmod(47*i+sin(clock*.4+i)*16,1280),fposmod(71*i-clock*(11+i%6),720))
 		var r := sin(clock*1.7+i)
 		if r > .0:
@@ -596,11 +605,32 @@ func _paint():
 		return
 	if view != "play":
 		return
+	if garden.intro > 0:
+		var bars := minf(1,garden.intro)*73
+		for y in [0,720-bars]:
+			overlay.draw_rect(Rect2(0,y,1280,bars),Color("170e0ce0"))
+		_txt("Skirmish" if game.skirmish else game.info[0],Vector2(640,36),36,GOLD)
+		if game.level == 0 and not game.skirmish:
+			var light:Vector2 = garden.camera.unproject_position(garden.opening_drop())
+			_spark(light,11,GOLD)
+			for i in (14 if garden.light_mode else 33):
+				_spark(light+Vector2.from_angle(clock*2+i*.37)*(23+i*1.5),2+sin(i+clock*5),IVORY)
+		_txt("A beautiful day to gather nectar!" if game.mode == "gather" else _lesson(),Vector2(640,682),24)
+		_txt("Tap to skip",Vector2(1180,682),19,GOLD)
+		return
 	for d in game.drops:
-		_spark(garden.screen(d.p,.17+.06*sin(clock*4+d.p.x)),5.1*garden.zoom,Color("ffd039"))
+		var center:Vector2 = garden.screen(d.p,.17+.06*sin(clock*4+d.p.x))
+		_spark(center,5.1*garden.zoom,Color("ffd039"))
 	for u in game.units:
 		var wing := .83 if u.k in [1,4] else .0
+		if u.get("swimming",false) and u.moving:
+			var wake:Vector2 = garden.camera.unproject_position(Vector3(u.p.x,-.16,u.p.y))
+			for i in 2:
+				var r := fposmod(clock*1.7+i*.5,1.)
+				overlay.draw_arc(wake,(10+r*19)*garden.zoom,u.angle+2,u.angle+4.28,18,Color(BLUE,.75*(1-r)),2,true)
 		if u.cargo:
+			if u.k == 1:
+				wing += .48*smoothstep(.3,2.3,u.p.distance_to(u.dest))
 			_spark(garden.screen(u.p,.52+wing),5.6*garden.zoom,Color("ffc018"))
 		if u.get("hero",false):
 			_star(overlay,garden.screen(u.p,1.1+wing),10)
@@ -652,23 +682,12 @@ func _paint():
 	_health(game.hp,17,GOLD)
 	if game.mode in ["boss","attack"]:
 		_health(game.enemy_hp,1053,Color("fe6540"))
-	if garden.intro > 0:
-		var bars := minf(1,garden.intro)*69
-		for y in [0,720-bars]:
-			overlay.draw_rect(Rect2(0,y,1280,bars),Color("160a0450"))
-		_txt("Skirmish" if game.skirmish else game.info[0],Vector2(640,143),44,GOLD)
-		if game.mode == "gather":
-			var p:Vector2 = garden.screen(game.units[0].p,.4)
-			for i in 55:
-				_spark(p+Vector2.from_angle(clock*2+i*.37)*(23+i*1.1),2+sin(i+clock*5),IVORY)
-		_txt("A beautiful day to gather nectar!" if game.mode == "gather" else _lesson(),Vector2(640,548),25)
-	else:
-		var hint := note if remaining > 0 else _lesson()
-		if pending >= 0:
-			hint = "Choose an arrow to hatch your "+Colony.BUGS[pending][0]+"."
-			if pending == 0 and game.mode == "rescue":
-				hint = "Gold trails lead to nectar. Blue trails lead to your friend."
-		_txt(hint,Vector2(640,578),23)
+	var hint := note if remaining > 0 else _lesson()
+	if pending >= 0:
+		hint = "Choose an arrow to hatch your "+Colony.BUGS[pending][0]+"."
+		if pending == 0 and game.mode == "rescue":
+			hint = "Gold trails lead to nectar. Blue trails lead to your friend."
+	_txt(hint,Vector2(640,578),23)
 
 func _exit_point(i:int) -> Vector2:
 	return garden.screen(Colony.HOMES[i]+Vector2(1.54,0))

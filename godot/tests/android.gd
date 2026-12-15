@@ -31,6 +31,7 @@ func _initialize():
 	if app.view != "play":
 		quit(1)
 		return
+	await tap(Vector2(640,356))
 	await tap(Vector2(46,95))
 	check(app.pending == 0,"Touch selects a worker")
 	await back()
