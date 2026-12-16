@@ -3,37 +3,46 @@ extends Control
 const Swarm = preload("res://swarm.gd")
 var model := Swarm.new()
 var k := 0
-var angle := -.57
+var angle := -.685
 var dragging := false
 var time := 0.
 var idle := 0.
 var animate := true
+var camera := Camera3D.new()
+var studio := ShaderMaterial.new()
+var contacts := PackedVector2Array()
+var viewport := SubViewport.new()
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_DRAG
-	var viewport := SubViewport.new()
+	var sweep := ColorRect.new()
+	sweep.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sweep.size = size
+	studio.shader = preload("res://art/studio.gdshader")
+	studio.set_shader_parameter("aspect",size.x/size.y)
+	sweep.material = studio
+	add_child(sweep)
+	contacts.resize(6)
 	viewport.own_world_3d = true
 	viewport.transparent_bg = true
 	viewport.size = Vector2i(size)* (1 if OS.has_feature("mobile") else 2)
 	viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(viewport)
-	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.size = 1.53
 	camera.environment = Environment.new()
 	camera.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	camera.environment.ambient_light_color = Color("efebff")
-	camera.environment.ambient_light_energy = .42
+	camera.environment.ambient_light_color = Color("d8e8ff")
+	camera.environment.ambient_light_energy = .31
 	viewport.add_child(camera)
-	camera.position = Vector3(0,.87,3.1)
-	camera.look_at(Vector3(0,.085,0))
-	for i in 2:
+	camera.position = Vector3(0,.51,3.1)
+	camera.look_at(Vector3(0,.046,0))
+	for i in 3:
 		var light := DirectionalLight3D.new()
-		light.rotation_degrees = Vector3(-42,-20,0) if i==0 else Vector3(-28,138,0)
-		light.light_color = Color("fff3dc") if i==0 else Color("ffce79")
-		light.light_energy = .66 if i==0 else .87
+		light.rotation_degrees = [Vector3(-53,27,0),Vector3(-20,-147,0),Vector3(-10,-37,0)][i]
+		light.light_color = [Color("fff5df"),Color("ffc87e"),Color("a6c5ef")][i]
+		light.light_energy = [.58,.84,.22][i]
 		viewport.add_child(light)
 	viewport.add_child(model)
 	model.build(true)
@@ -58,20 +67,25 @@ func _process(delta:float):
 			idle += delta
 			if idle>2.4:
 				angle += delta*.46
-	var height := .012*sin(time*3.)
+	# Give the airborne species extra space for the full wing stroke.
+	var flying := k in [1,4]
+	camera.size = 1.62 if flying else 1.49
+	var height := -.033+.02*sin(time*3.) if flying else 0.
 	var unit := {"id":1,"k":k,"queen":false,"flash":0.,"team":1,"moving":false,"step":0.}
 	model.begin()
 	model.insect(unit,Transform3D(Basis(Vector3.UP,angle),Vector3.UP*height),time)
 	model.finish()
+	# Derive contact occlusion from the articulated feet, including paddle tips.
+	for i in contacts.size():
+		var foot := model.buffers[Swarm.CLAW].get_instance_transform(i)
+		contacts[i] = _project(foot*Vector3(1.,0.,0.))
+	var ankle := Vector3(0,-.293 if k in [0,3] else -.225,0)
+	var floor_center := _project(ankle)
+	var extent := _project(ankle+model.pose.basis.x*.32)-floor_center
+	studio.set_shader_parameter("contacts",contacts)
+	studio.set_shader_parameter("floor_center",floor_center)
+	studio.set_shader_parameter("axis",extent*Vector2(1.,5.7))
+	studio.set_shader_parameter("airborne",1. if flying else 0.)
 
-func _draw():
-	var mid := size*.5
-	for i in 32:
-		draw_circle(mid,145-i*3,Color("ffc76508"))
-	draw_arc(mid,146,0,TAU,108,Color("ffda763c"),2,true)
-	draw_arc(mid,140,0,TAU,108,Color("ffda7629"),1,true)
-	for i in 20:
-		draw_circle(mid+Vector2.from_angle(i*2.4)*(115+i%5*9),1+i%3,Color("ffdd7e82"),true,-1,true)
-	draw_set_transform(mid+Vector2(0,81),0.,Vector2(1,.23))
-	for i in 14:
-		draw_circle(Vector2.ZERO,124-i*6,Color("1506111b"))
+func _project(point:Vector3) -> Vector2:
+	return camera.unproject_position(point)/Vector2(viewport.size)

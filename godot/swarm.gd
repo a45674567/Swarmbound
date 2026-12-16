@@ -8,8 +8,8 @@ const FIELD = preload("res://art/swarm.glb")
 const SIZES = [.98,1.05,1.19,1.12,1.12,1.49,1.17,1.23]
 const PALETTE = ["1caa9d","e09825","dd7226","2673cd","ffcd30","4674a1","78af24","24a3be"]
 const PARTS = ["Body0","Body1","Body2","Body3","Body4","Body5","Body6","Body7",
-	"Antenna","Femur","Shin","Claw","Crown"]
-enum { ANTENNA=8, FEMUR, SHIN, CLAW, CROWN, WING, NECTAR }
+	"Antenna","Femur","Shin","Claw","Crown","LeftAntenna"]
+enum { ANTENNA=8, FEMUR, SHIN, CLAW, CROWN, LEFT_ANTENNA, WING, NECTAR }
 var buffers:Array[MultiMesh] = []
 var counts := PackedInt32Array()
 var gallery := false
@@ -52,7 +52,7 @@ func build(single := false):
 	var armor := ShaderMaterial.new()
 	armor.shader = preload("res://art/chitin.gdshader")
 	for i in PARTS.size():
-		var per_bug := 1 if i<ANTENNA or i==CROWN else (2 if i==ANTENNA else 6)
+		var per_bug := 6 if i in [FEMUR,SHIN,CLAW] else 1
 		_batch(high[i] if gallery else low[i],limit*per_bug,armor)
 	var film := ShaderMaterial.new()
 	film.shader = preload("res://art/wing.gdshader")
@@ -92,7 +92,11 @@ func _part(kind:int,p:Vector3,rot := Basis.IDENTITY,color := Color.WHITE):
 
 func _limb(kind:int,a:Vector3,b:Vector3,width:float,tint:Color):
 	var delta := b-a
-	var rot := Basis(Quaternion(Vector3.RIGHT,delta.normalized()))
+	var axis := delta.normalized()
+	# The knee guards face out, while the thighs and toes have dorsal ridges.
+	var outward := Vector3(0,0,signf(a.z)) if kind==SHIN else Vector3.UP
+	var side := axis.cross(outward).normalized()
+	var rot := Basis(axis,side.cross(axis),side)
 	_part(kind,a,rot.scaled_local(Vector3(delta.length(),width,width)),tint)
 
 func insect(u:Dictionary,transform3:Transform3D,time:float):
@@ -100,6 +104,7 @@ func insect(u:Dictionary,transform3:Transform3D,time:float):
 	var k:int = u.k
 	var fly := k in [1,4]
 	var broad := k in [2,5,6,7]
+	var ant := k in [0,3]
 	flags = Color(float(u.team<0),float(u.flash>0),float(u.queen))
 	_part(k,Vector3.ZERO)
 	if u.queen:
@@ -107,9 +112,9 @@ func insect(u:Dictionary,transform3:Transform3D,time:float):
 	var tint := Color(PALETTE[k]).srgb_to_linear()
 	for s in [-1.,1.]:
 		var flick := .12*sin(time*4.+u.id+s)
-		var scale3 := Vector3.ONE*(.53 if broad else .92)
-		var orientation := Basis(Vector3.UP,.045*s)*Basis(Vector3.BACK,flick)
-		_part(ANTENNA,Vector3(.287,.171,.086*s),orientation.scaled_local(scale3*Vector3(1,1,s)))
+		var scale3 := Vector3.ONE*(.53 if broad else .97)
+		var orientation := Basis(Vector3.UP,.27*s)*Basis(Vector3.BACK,flick)
+		_part(ANTENNA if s>0 else LEFT_ANTENNA,Vector3(.288,.153,.086*s),orientation.scaled_local(scale3))
 		for j in 3:
 			var phase:float = u.step+j*PI+s*PI*.5
 			var dx:float = sin(phase)*.083 if u.moving else 0
@@ -118,18 +123,21 @@ func insect(u:Dictionary,transform3:Transform3D,time:float):
 				dx = sin(phase)*.2
 				dy = .075
 			var hip := Vector3(.104*(j-1)+.024,.006,.097*s)
-			var knee := Vector3(.233*(j-1)+dx*.56,.127,s*(.298 if broad else .259))
-			var toe := Vector3(.33*(j-1)+dx,dy-.195,s*(.374 if broad else .332))
+			var knee := Vector3(.192*(j-1)+dx*.52,.083+dy*.27,s*(.274 if broad else .214))
+			var toe := Vector3(.336*(j-1)+dx,dy-.134,s*(.371 if broad else .307))
+			if ant:
+				knee += Vector3(.023*(j-1),.028,s*.017)
+				toe.y -= .061
 			if fly:
-				knee += Vector3(-.052,-.09,0)
+				knee += Vector3(-.052,-.059,0)
 				toe += Vector3(-.17,.023,-.117*s)
 			var paddle := k==7 and j==0
 			if paddle:
 				toe.z *= 1.31
-			var claw := toe+Vector3((j-1)*.055,-.034,s*.047)
-			_limb(FEMUR,hip,knee,1.28 if broad else 1.16,tint)
-			_limb(SHIN,knee,toe,1.74 if paddle else 1.15,tint)
-			_limb(CLAW,toe,claw,1.72 if paddle else 1.38,tint)
+			var claw := toe+Vector3((j-1)*.071,-.079,s*.056)
+			_limb(FEMUR,hip,knee,1.07 if broad else 1.,tint)
+			_limb(SHIN,knee,toe,1.46 if paddle else (1.02 if broad else .94),tint)
+			_limb(CLAW,toe,claw,1.38 if paddle else .96,tint)
 		if fly:
 			var flap := .37+.28*sin(time*10.) if gallery else .64+.47*sin(time*48.+u.id)
 			for j in 2:

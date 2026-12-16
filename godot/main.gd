@@ -96,6 +96,7 @@ func _reset(name_of_view:String):
 	right_drag = false
 	buttons.clear()
 	actions.clear()
+	enlarged = false
 	specimen = null
 	portraits.clear()
 	stats.clear()
@@ -351,6 +352,7 @@ func _full():
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
+var enlarged := false
 var specimen:Control
 var species_name:Label
 var role:Label
@@ -359,26 +361,35 @@ var portraits:Array[Button] = []
 
 func _show_bug(k:int):
 	specimen.k = k
-	specimen.angle = -.57
+	specimen.angle = -.685
 	specimen.idle = 0.
 	for i in portraits.size():
 		portraits[i].selected = i==k
 		portraits[i].queue_redraw()
 	var data:Array = Colony.BUGS[k]
 	species_name.text = data[0]
+	if enlarged:
+		return
 	role.text = data[7]
 	for i in stats.size():
 		var value = data[[1,2,3,5,6,4][i]]
 		stats[i].text = str(value)+[""," s","","","%",""][i]
 
-func _guide(in_game := false):
+func _toggle_detail():
+	_guide(view=="help",specimen.k,not enlarged)
+
+func _guide(in_game := false, species := 0, zoomed := false):
 	_reset("help" if in_game else "guide")
 	if not in_game:
 		_image(preload("res://art/title.webp"))
-	_panel("Field Guide",1060,682)
+	enlarged = zoomed
+	_panel("" if enlarged else "Field Guide",1160 if enlarged else 1060,696 if enlarged else 682)
 	for i in Colony.BUGS.size():
 		var badge := MEDAL.new()
-		_rect(badge,241+103*i,102,78,78)
+		if enlarged:
+			_rect(badge,148+i/4*895,128+i%4*114,90,90)
+		else:
+			_rect(badge,241+103*i,102,78,78)
 		badge.k = i
 		badge.gallery = true
 		badge.tooltip_text = Colony.BUGS[i][0]
@@ -387,11 +398,19 @@ func _guide(in_game := false):
 		portraits.append(badge)
 	specimen = preload("res://specimen.gd").new()
 	specimen.animate = not reduced
-	specimen.size = Vector2(403,300)
+	specimen.size = Vector2(814,606) if enlarged else Vector2(403,300)
 	ui.add_child(specimen)
-	specimen.position = Vector2(196,181)
+	specimen.position = Vector2(233,51) if enlarged else Vector2(196,181)
 	specimen.mouse_filter = Control.MOUSE_FILTER_STOP
-	_label("Drag to turn",203,474,389,28,19,GOLD)
+	if enlarged:
+		species_name = _label("",345,40,590,58,43,GOLD)
+		_label("Drag to turn",255,614,265,43,22,IVORY)
+		_btn("Field Guide",525,601,230,62,_toggle_detail,"go",25)
+		_btn("Reset view",784,610,185,48,func(): _show_bug(specimen.k),"",22)
+		_show_bug(species)
+		return
+	_label("Drag to turn",217,464,181,42,19,GOLD)
+	_btn("Enlarge",393,463,149,44,_toggle_detail,"",21)
 	species_name = _label("",591,193,475,54,42,GOLD)
 	role = _label("",601,250,455,69,21,IVORY,true)
 	role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -403,7 +422,7 @@ func _guide(in_game := false):
 		_rect(cell,x,y,139,72)
 		_label(["Nectar","Cooldown","Health","Attack","Hive damage","Speed"][i],x,y+4,139,28,18,GOLD)
 		stats.append(_label("",x,y+30,139,37,26))
-	_show_bug(0)
+	_show_bug(species)
 	var help_text := "Tap a bug, then an exit arrow. Keys 1–8 hatch instantly. Tap the field to rally.\nRight-drag to inspect. C follows a bug. H spends 5 blue drops to heal. Space pauses."
 	if OS.has_feature("android"):
 		help_text = "Tap a portrait and an exit arrow, or tap the portrait twice. Tap ground to rally.\nView follows a bug. Heal costs 5 blue drops. Use Menu or Android Back to pause."
@@ -634,6 +653,9 @@ func _input(e:InputEvent):
 				_play()
 
 func _back():
+	if enlarged:
+		_toggle_detail()
+		return
 	if pending >= 0:
 		pending = -1
 		return

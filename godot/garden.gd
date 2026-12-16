@@ -464,7 +464,7 @@ func _bug(u:Dictionary):
 		_ball("feet",_at(u.p,.012),Vector3(.4,.031,.235)*size3,Color("64412b").darkened(.27 if night else 0.),Basis(UP,-u.angle))
 	var facing := Basis(UP,-u.angle)
 	var high := .82 + sin(clock*5.4+u.id)*.1 if fly else .0
-	var o := _at(u.p,high+size3*(.205+.021*sin(u.step)))
+	var o := _at(u.p,high+size3*((.271 if k in [0,3] else .205)+.021*sin(u.step)))
 	if game.water(u.p) and k in [1,4,7]:
 		o.y = -.12+high
 	var strike:float = u.get("wind",0.0)/Colony.WINDUP[k]

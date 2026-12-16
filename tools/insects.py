@@ -127,15 +127,11 @@ def wingcases(k,col):
                 y=cy+height*scale*cos(a)
                 z=s*(.001+width*scale*sin(a))
                 c=tint(col,(.96+.04*rib)*(.69+.31*cos(a)))
-                if k==6:
-                    for tx,ty,rad in [(.27,.31,.108),(.525,.149,.097),(.49,.586,.122),(.74,.356,.125),(.79,.809,.089)]:
-                        if ((t-tx)*1.55)**2+(f-ty)**2 < rad*rad:
-                            c=BLACK
                 if k==7 and (f>.92 or .41<f<.475):
                     c=BONE if f>.92 else "35eff9"
                 if j==0 or j==cols or i==rows:
                     c=BLACK
-                ring.append(m.point((x,y,z),c,0,f))
+                ring.append(m.point((x,y,z),c,2+t if k==6 else 0,f))
             if s<0:
                 ring.reverse()
             if i:
@@ -155,10 +151,11 @@ def tail(k,col):
         profile=[(-.636,.005),(-.53,.074),(-.448,.123),(-.34,.139),(-.234,.113),(-.125,.023)]
     else:
         # Overlapping scutes, flared on the lower edge like a leaf tip.
-        plate(-.155,.058,.08,.062,.06,col,crest=.2)
-        plate(-.361,.074,.196,.118,.111,tint(col,.36))
-        for x,rad,front in [(-.558,.058,.18),(-.487,.176,.216),(-.36,.209,.184),(-.26,.172,.045)]:
-            armor(x,.089,.118,rad,front,col)
+        # Three lamellar rows ride on a continuous dark inner abdomen.
+        plate(-.16,.081,.093,.062,.06,col,crest=.27)
+        plate(-.397,.09,.195,.122,.131,tint(col,.36))
+        for x0,x1,r0,r1 in [(-.568,-.422,.129,.198),(-.46,-.298,.206,.186),(-.348,-.193,.203,.073)]:
+            lamella(x0,x1,r0,r1,col)
         return
     for i,((x0,r0),(x1,r1)) in enumerate(zip(profile,profile[1:])):
         seg=col if not bee or i%2 else DARK
@@ -168,6 +165,35 @@ def tail(k,col):
              [BLACK,tint(seg,1.24),seg,tint(seg,.79),BLACK],32 if high else 12)
     if bee:
         tube([(-.48,.063,0,.031),(-.59,.055,0,.018),(-.68,.024,0,.0001)],BLACK)
+
+def lamella(x0,x1,r0,r1,col):
+    # A flared, pointed lower skirt. Narrow bevels run in both axes.
+    sectors=[(-.74,.74),(.735,1.91),(1.905,3.14),(-3.14,-1.905),(-1.91,-.735)]
+    steps=[(0,.78),(.012,.98),(.043,1.),(.31,1.),(.6,1.),(.94,.99),(1,.89)]
+    for left,right in sectors:
+        for i,(t,wall) in enumerate(steps):
+            arc=[]
+            for f in ([0,.018,.043,.18,.36,.48,.5,.52,.64,.82,.957,.982,1] if high else [0,.07,.5,.93,1]):
+                mid=1-abs(f*2-1)
+                angle=left+(right-left)*f
+                # Pointed edges stagger like the overlapping scales of a pinecone.
+                x=x0+(x1-x0)*t-(.039*mid+.029*(1-cos(angle)))*(1.-.76*t)
+                radius=r0+(r1-r0)*t+.027*sin(pi*t)
+                radius*=wall*(.925+.093*mid+.014*mid**14)
+                if f in (0,1):
+                    radius*=.945
+                y=.101+radius*cos(angle)*(.79 if cos(angle)<0 else 1.)+.036*(x+.38)
+                c=tint(col,(.82+.18*cos(angle))*(.83+.18*mid)*(.74+.38*sin(pi*(t+.1))))
+                if i==0 or f in (0,1) or i==len(steps)-1:
+                    c=NAVY
+                elif i==1 or f in (.018,.982):
+                    c=tint(BRASS,.61+.49*max(cos(angle),0))
+                elif i==2 or f in (.043,.957):
+                    c=tint(col,1.32)
+                arc.append(m.point((x,y,radius*sin(angle)),c,.5,t))
+            if i:
+                m.bridge(last,arc,False)
+            last=arc
 
 def armor(x,y,length,r,end,col,stretch=1.0):
     sides=32 if high else 12
@@ -193,22 +219,38 @@ def head(k,col):
     w=.17 if wide else (.147 if k in [0,1,4] else .124)
     h=w*.85
     base=col if k in [0,3,5] else (NAVY if k==7 else DARK)
-    plate(.31,.059,.15,h,w,base,-.13,crest=.085)
-    plate(.417,.045,.068,.07,w*.71,col,-.24)
-    # Angular forehead shield. Two sloped cheek ridges frame the compound eyes.
+    plate(.298,.053,.143,h*.88,w*.982,base,-.17,crest=.025)
+    plate(.407,.027,.063,.056,w*.62,tint(col,.76),-.24)
+    # A peaked brow runs from the occiput to a pointed nose between the jaws.
     for s in [-1,1]:
-        for i,(x,y,width,drop) in enumerate([(.152,.146,.066,.035),(.19,.19,.111,.039),
-                                             (.282,.223,.141,.058),(.385,.188,.125,.063),
-                                             (.46,.12,.075,.044),(.497,.057,.004,.018)]):
+        for i,(x,y,width,drop) in enumerate([(.168,.144,.071,.038),(.181,.187,.104,.046),
+                                             (.258,.219,.154,.06),(.337,.212,.164,.071),
+                                             (.399,.179,.14,.078),(.465,.121,.11,.062),
+                                             (.498,.049,.049,.036)]):
             row=[]
-            for f in (0,.11,.64,.95,1.):
-                point=(x-.047*f,y-drop*f-.017*min(f*9,1),width*s*f)
-                row.append(m.point(point, BONE if f==1 else tint(col,1.22 if f in (0,.95) else .85)))
+            for f in (0,.044,.11,.51,.827,.94,.978,1.):
+                px=x-(.04 if i<4 else .058)*f
+                py=y-drop*f-.014*min(f*9,1)-.013*max(0,f-.94)*14
+                c=tint(col,1.28 if f in (0,.94) else .91)
+                if f==.978:
+                    c=BONE if k==3 else BRASS
+                if f==1:
+                    c=NAVY
+                row.append(m.point((px,py,width*s*f),c))
             if s<0:
                 row.reverse()
             if i:
                 m.bridge(last,row,False)
             last=row
+        # A narrow metallic ridge outlines the lower rim of the brow.
+        tube([(.19,.148,.082*s,.003),(.252,.158,.139*s,.004),(.312,.138,.158*s,.004),
+              (.38,.092,.133*s,.003),(.45,.053,.087*s,.001)],BRASS,6)
+        tube([(.264,.153,s*.089,.019),(.283,.181,s*.089,.024),(.291,.193,s*.089,.02)],
+             [NAVY,tint(col,1.23),BRASS],10)
+        # Cheek flanges and cheekbone ridges protect the recessed eyes.
+        tube([(.169,.088,s*w*.52,.018),(.21,.082,s*w*.81,.04),
+              (.249,.054,s*w*.92,.029),(.351,.008,s*w*.87,.014),
+              (.42,.011,s*w*.67,.008)], [NAVY,col,tint(col,1.12),tint(col,.79),BRASS],flat=.82)
         size=.087 if bee else (.05 if k in (2,5,6,7) else .064)
         pos=(.353,.085,w*.921*s)
         start=len(m.v)
@@ -219,17 +261,17 @@ def head(k,col):
             m.v[idx]=(x,z+s*(x-.353)*.29,y-.44*(x-.353))
         if k in (2,6,7):
             bead((.391,.044,s*w*.87),(.028,.02,.015),BONE)
-        reach=.205 if k==3 else (.149 if k in [0,2] else .097)
+        reach=.205 if k==3 else (.137 if k in [0,2] else .097)
         root=.436
         enamel=BONE if k==3 else (tint(col,.88) if k==0 else NAVY)
-        tube([(root-.048,.027,w*s*.58,.023),(root+.012,.012,w*s*.68,.048),
-              (root+reach*.61,-.029,w*s*.74,.034),(root+reach*.91,-.077,w*s*.47,.018),
-              (root+reach,-.122,.014*s,.0002)],enamel,flat=.87)
+        tube([(root-.048,.027,w*s*.58,.023),(root+.012,.012,w*s*.69,.046),
+              (root+reach*.61,-.039,w*s*.738,.031),(root+reach*.91,-.095,w*s*.49,.019),
+              (root+reach,-.145,.051*s,.0002)],enamel,flat=.87)
         if k in [0,3] or high:
             for i in range(3):
                 x=root+(.24+i*.181)*reach
-                y=-.009-.017*i
-                tube([(x,y,w*s*.55,.014),(x+.021,y-.013,w*s*.219,.0003)],enamel,5)
+                y=-.006-.02*i
+                tube([(x,y,w*s*.665,.013),(x+.018,y-.02,w*s*.28,.0003)],enamel,5)
         if high:
             tube([(.402,.007,.062*s,.009),(.442,-.015,.07*s,.006),(.471,-.028,.042*s,.002)],BRASS,6)
     if k==5:
@@ -241,14 +283,18 @@ def head(k,col):
         tube([(.069,.245,0,.079),(.118,.334,0,.049),(.212,.372,0,.027),(.298,.352,0,.001)],base,12)
 
 def thorax(k,col):
-    plate(.032,.034,.192,.123,.126,NAVY)
+    plate(.032,.034,.169,.098,.104,NAVY)
     r=.18 if k==5 else .151
     if k in (0,3,4):
-        armor(-.084,.041,.117,.115,r,col)
-        armor(.027,.059,.14,r,.084,col)
+        armor(-.065,.054,.118,.085,r,col)
+        armor(.039,.066,.143,r,.082,col)
     else:
         armor(.014,.036,.195,r*1.16,r*.65,col)
     for s in [-1,1]:
+        if k in [0,3,4]:
+            tube([(-.082,.092,.054*s,.001),(.002,.134,.087*s,.032),
+                  (.089,.14,.089*s,.033),(.151,.093,.071*s,.003)],
+                 [BRASS,col,tint(col,.84),NAVY],flat=.64)
         for j in range(3):
             bead((-.081+.105*j,.002,.094*s),(.058,.053,.048),tint(col,.54),n=10 if high else 6)
         if k in (1,4,6,7):
@@ -261,28 +307,35 @@ def thorax(k,col):
                   (.068,.06+cos(a)*.172,sin(a)*.166,.028),
                   (.011,.06+cos(a)*.19,sin(a)*.181,.0003)],"ffc444",6)
 
-def leg(profile,shade):
-    # Normalized to unit length. Godot positions the ends on moving joints.
-    n=10 if high else 6
-    for i,(x,r,c) in enumerate(profile):
+def leg(profile):
+    # Rings run along the moving joint's local X axis. Y stays on the
+    # outside of the bend, so the armour never rolls under a moving limb.
+    n=16 if high else 8
+    for i,(x,r,blade,shade) in enumerate(profile):
         row=[]
         for j in range(n):
             a=j*TAU/n
             q=cos(a)
-            flared=.14*max(q,0)**3 if i==2 else 0
-            row.append(m.point((x-flared,r*q,r*sin(a)*.83),tint(shade if c=='shell' else c,.82+.18*q)))
+            keel=max(0,q)**12
+            # A raised central ridge and paired spurs taper down the shin.
+            spur=abs(sin(a))**6
+            offset=blade*(.38*keel+spur)
+            y=r*(q+.20*keel+.09)
+            z=r*sin(a)*(.84+.1*spur)
+            col=tint(shade,.75+.18*q+.07*keel)
+            row.append(m.point((x+offset,y,z),col))
         if i:
             m.bridge(last,row)
         last=row
 
-def antenna():
-    tube([(0,0,0,.012),(.025,.136,0,.017),(.038,.183,0,.015)],NAVY)
+def antenna(side):
+    tube([(0,0,0,.012),(.022,.077,0,.012),(.024,.081,0,.011),(.042,.158,0,.012),(.054,.228,0,.014),(.054,.231,0,.009)], [NAVY,"297c65",BRASS,"22665d",NAVY,BRASS])
     for j in range(6):
         def p(t,r):
-            return (.038+.253*t,.183+.026*t-.131*t*t,.124*t,r)
-        r=.02 if j<5 else .023
-        tube([p(j/6,.009),p((j+.13)/6,r),p((j+.93)/6,r*.79),p((j+1)/6,.001 if j==5 else .01)],
-             [BRASS,"487179",NAVY,BRASS],8 if high else 5)
+            return (.054+.235*t,.231-.051*t-.075*t*t,.105*t*side,r)
+        r=.016 if j<5 else .017
+        tube([p(j/6,.009),p((j+.13)/6,r),p((j+.62)/6,r*.9 if j==5 else r*.86),p((j+1)/6,.001 if j==5 else .01)],
+             [BRASS,"268477",NAVY,BRASS],8 if high else 5)
 
 for high in (False,True):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -300,17 +353,36 @@ for high in (False,True):
              [BRASS,BONE,BRASS],10)
     m.finish("Crown")
     m=Sculpt()
-    antenna()
+    antenna(1)
     m.finish("Antenna")
+    m=Sculpt()
+    antenna(-1)
+    m.finish("LeftAntenna")
+    # Spindle and socket ends overlap the next segment. Along the spindle,
+    # bevels return beneath each overlapping plate to form shadowed seams.
+    shell="ddeaf2"
+    edge="ffdf9d"
     for key,profile in {
-        "Femur":[(-.08,.005,BLACK),(0,.024,NAVY),(.25,.043,BRASS),(.29,.046,"shell"),
-                 (.74,.041,"shell"),(.87,.023,NAVY),(1,.019,BLACK),(1.01,.001,BLACK)],
-        "Shin":[(-.06,.001,BLACK),(.025,.028,NAVY),(.195,.043,BONE),(.219,.043,"shell"),
-                (.61,.028,"shell"),(.77,.014,BLACK),(.83,.019,"shell"),(1.03,.011,NAVY)],
-        "Claw":[(-.08,.001,NAVY),(0,.015,NAVY),(.37,.029,"shell"),(.54,.023,"shell"),(.89,.009,BRASS),(1,.001,BLACK)],
+        "Femur":[(-.06,.001,0,BLACK),(.04,.033,0,NAVY),(.21,.034,0,NAVY),
+                 (.235,.046,0,edge),(.30,.048,0,shell),(.64,.041,.025,shell),
+                 (.74,.038,.145,shell),(.754,.036,.145,edge),(.74,.022,.115,NAVY),
+                 (.94,.024,0,NAVY),(1.04,.001,0,BLACK)],
+        "Shin":[(-.108,.001,0,NAVY),(-.048,.037,0,shell),(.008,.049,0,edge),
+                (.04,.051,0,shell),(.146,.052,.045,shell),(.205,.055,.158,shell),
+                (.225,.055,.158,edge),(.211,.03,.082,BLACK),(.23,.03,.072,NAVY),
+                (.262,.038,.068,shell),(.392,.034,.049,shell),(.68,.024,0,"869ca6"),
+                (.788,.024,0,edge),(.808,.018,0,NAVY),(.959,.018,0,NAVY),
+                (1.04,.001,0,BLACK)],
+        "Claw":[(-.12,.001,0,BLACK),(0,.022,0,NAVY),(.154,.031,0,edge),
+                (.26,.033,.024,shell),(.49,.027,.055,shell),(.816,.012,0,shell),
+                (.94,.006,0,edge),(1,.0001,0,NAVY)],
     }.items():
         m=Sculpt()
-        leg(profile,"d6e6eb")
+        if not high:
+            # Preserve the plate silhouettes on the overview camera.
+            keep={"Femur":[0,2,4,6,8,10], "Shin":[0,3,5,7,10,12,15], "Claw":[0,3,5,7]}
+            profile=[profile[i] for i in keep[key]]
+        leg(profile)
         m.finish(key)
     path=OUT/("insects.glb" if high else "swarm.glb")
     bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',export_materials='NONE',
