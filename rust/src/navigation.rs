@@ -1,8 +1,8 @@
 //! Half-unit navigation grid shared by ground movement and route previews.
 use super::*;
 
-const RADII: [f32; 8] = [0.27, 0.32, 0.39, 0.32, 0.35, 0.49, 0.39, 0.37];
-const TURN: [f32; 8] = [13., 6., 7., 11., 7., 4., 7., 9.];
+pub(crate) const RADII: [f32; 8] = [0.27, 0.32, 0.39, 0.32, 0.35, 0.49, 0.39, 0.37];
+pub(crate) const TURN: [f32; 8] = [13., 6., 7., 11., 7., 4., 7., 9.];
 
 // Keep a solid border around the playable grid. This lets the inner A* loop
 // inspect all eight neighbours without special cases at a hive or bank.

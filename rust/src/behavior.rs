@@ -19,7 +19,11 @@ impl Game {
         let u = &self.units[i];
         let (p, k, id) = (u.p, u.k, u.id);
         if u.cargo {
-            let home = nearest(p, &HOMES);
+            let home = if HOMES.contains(&u.dest) {
+                u.dest
+            } else {
+                nearest(p, &HOMES)
+            };
             self.units[i].dest = home;
             if p.distance(home) < 0.48 {
                 self.units[i].cargo = false;
@@ -90,7 +94,9 @@ impl Game {
         rival.flash = 0.14;
         if charging && !rival.queen && !rival.braced && !matches!(rival.k, 1 | 4) {
             let pushed = rival.p + (rival.p - p).normalize_or_zero() * 0.45;
-            if !self.map.blocked(pushed, false) {
+            if rival.cursor.is_some() {
+                Self::push_on_lane(&self.lanes, rival, pushed - rival.p);
+            } else if !self.map.blocked(pushed, false) {
                 rival.p = pushed;
             }
         }
@@ -133,7 +139,7 @@ impl Game {
         target
     }
 
-    fn raid_hive(&mut self, i: usize) {
+    pub(crate) fn raid_hive(&mut self, i: usize) {
         let u = &mut self.units[i];
         let ally = u.team == 1;
         if u.raid < 0 {
@@ -175,6 +181,9 @@ impl Game {
             3.0
         } else if u.queen {
             0.98
+        } else if u.cursor.is_some() {
+            // Two columns can meet on opposite shoulders of a wide curve.
+            1.02
         } else {
             0.72
         };
@@ -192,23 +201,31 @@ impl Game {
         u.braced = false;
         let (p, ally, k, id) = (u.p, u.team == 1, u.k, u.id);
         let guard = !ally && (self.mode == "rescue" || u.queen || u.sentry);
+        let u = &self.units[i];
         let worker = ally
             && k < 2
             && (!self.map.plants.is_empty() || u.cargo || self.reserved_drop(id).is_some());
-        let radius = if worker {
-            0.83
-        } else if guard {
+        let on_lane = u.cursor.is_some();
+        // Guards may intercept locally. Marchers never replace the route with
+        // a target position, even if a rival steps away during a windup.
+        let leash = if u.queen { 5. } else { 3.2 };
+        let radius = if guard {
             4.15
-        } else if k == 6 {
-            7.2
+        } else if k == 5 {
+            2.55
         } else {
-            4.6
+            reach + 0.001
         };
         if let Some((j, distance)) = self.enemy_in_range(i, radius) {
             let (at, target) = (self.units[j].p, self.units[j].id);
             let u = &mut self.units[i];
-            u.dest = at;
-            if k == 5 && u.charge <= 0.0 && distance > 1.25 && distance < 2.55 && u.wait <= 0.0 {
+            if k == 5
+                && u.charge <= 0.0
+                && distance > 1.25
+                && distance < 2.55
+                && u.wait <= 0.0
+                && (!on_lane || (at - p).dot(V::from_angle(u.angle)) > 0.)
+            {
                 u.charge = 1.25;
             }
             if distance <= reach {
@@ -223,19 +240,27 @@ impl Game {
                 }
                 return;
             }
-        } else if worker {
+            if guard && at.distance(u.anchor) < leash {
+                u.dest = at;
+                self.walk(i, dt);
+                return;
+            }
+        }
+        if on_lane {
+            self.march(i, dt);
+            return;
+        }
+        if worker {
             self.forage(i);
-        } else if guard {
+            self.walk_branch(i, dt);
+            return;
+        }
+        if guard {
             self.units[i].dest = self.units[i].anchor;
-        } else if ally && self.order_time > 0.0 {
-            self.units[i].dest = self.rally;
         } else if ally && self.mode == "rescue" {
             self.units[i].dest = self.captive;
-        } else if ally && (k == 6 || matches!(self.mode, "survive" | "gather")) {
-            self.units[i].dest = self.map.walkable(V::new(
-                7.0 + (id % 4) as f32 * 1.4,
-                4.0 + (id * 5 % 13) as f32,
-            ));
+            self.walk_branch(i, dt);
+            return;
         } else {
             self.raid_hive(i);
             if self.units[i].hp <= 0.0 {

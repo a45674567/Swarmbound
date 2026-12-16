@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyxvyqnogyukt"
-path="res://.godot/imported/topsoil.png-88e625735b9d2131d9ed82cb68d2fde2.ctex"
+uid="uid://mo2kgur7xwym"
+path="res://.godot/imported/relief1024.webp-cc51dc112f25ddb7bcdf6a13b86cd14a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/topsoil.png"
-dest_files=["res://.godot/imported/topsoil.png-88e625735b9d2131d9ed82cb68d2fde2.ctex"]
+source_file="res://art/soil/relief1024.webp"
+dest_files=["res://.godot/imported/relief1024.webp-cc51dc112f25ddb7bcdf6a13b86cd14a.ctex"]
 
 [params]
 

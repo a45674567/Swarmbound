@@ -113,7 +113,7 @@ func insect(u:Dictionary,transform3:Transform3D,time:float):
 	for s in [-1.,1.]:
 		var flick := .12*sin(time*4.+u.id+s)
 		var scale3 := Vector3.ONE*(.53 if broad else .97)
-		var orientation := Basis(Vector3.UP,.27*s)*Basis(Vector3.BACK,flick)
+		var orientation := Basis(Vector3.UP,.27*s-.29*float(u.get("bank",0.)))*Basis(Vector3.BACK,flick)
 		_part(ANTENNA if s>0 else LEFT_ANTENNA,Vector3(.288,.153,.086*s),orientation.scaled_local(scale3))
 		for j in 3:
 			var phase:float = u.step+j*PI+s*PI*.5

@@ -14,8 +14,8 @@ func _initialize():
 					s.hatch(0)
 				if s.units.filter(func(u):return u.k == 1).size() < 5:
 					s.hatch(1)
-				if s.mode != "gather" or s.population(-1) > 0:
-					s.exit_index = 3
+				if s.mode != "gather" or (s.population(-1) > 0 and s.units.filter(func(u):return u.team==1 and u.k==2).size()<6):
+					s.exit_index = -1 if s.mode in ["survive","gather"] else 3
 					s.hatch(2)
 			s.tick(1./30)
 			if s.result:

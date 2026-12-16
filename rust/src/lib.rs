@@ -5,6 +5,9 @@ mod navigation;
 pub use navigation::Map;
 mod behavior;
 mod campaign;
+mod foraging;
+mod lanes;
+mod march;
 pub use campaign::Profile;
 #[cfg(any(feature = "extension", target_arch = "wasm32"))]
 mod bridge;
@@ -38,8 +41,8 @@ pub const LEVELS: [(&str, &str, i32, usize, i32, f32); 13] = [
     ("rescue", "sand", 4, 4, 15, 0.),
     ("attack", "grove", 100, 5, 12, 8.2),
     ("rescue", "grove", 5, 5, 18, 0.),
-    ("gather", "meadow", 100, 6, 0, 8.4),
-    ("survive", "pond", 360, 6, 12, 6.4),
+    ("gather", "meadow", 100, 6, 0, 13.5),
+    ("survive", "pond", 360, 6, 12, 8.0),
     ("rescue", "pond", 6, 6, 18, 0.),
     ("attack", "dusk", 100, 7, 12, 6.),
     ("rescue", "sand", 7, 7, 20, 0.),
@@ -72,6 +75,8 @@ pub struct Unit {
     pub braced: bool,
     pub swimming: bool,
     pub lane: i32,
+    #[serde(skip)]
+    pub(crate) cursor: Option<march::LaneCursor>,
     #[serde(skip)]
     pub anchor: V,
     #[serde(skip)]
@@ -110,6 +115,12 @@ pub struct Game {
     pub captive: V,
     pub order_time: f32,
     pub rally: V,
+    pub rally_lanes: [usize; 3],
+    pub rally_edges: Vec<usize>,
+    #[serde(skip)]
+    pub lanes: Vec<lanes::Edge>,
+    #[serde(skip)]
+    rally_until: f64,
     pub queen_alive: bool,
     pub defeated: i32,
     pub brought: i32,
@@ -159,6 +170,10 @@ impl Game {
         };
         let map = Map::new(level, region, mode);
         let mut g = Game {
+            lanes: lanes::build(&map, level, region, mode),
+            rally_lanes: [0; 3],
+            rally_edges: Vec::new(),
+            rally_until: 0.,
             map,
             level,
             mode,
@@ -328,7 +343,14 @@ impl Game {
             angle: if team == 1 { 0. } else { std::f32::consts::PI },
             ..Unit::default()
         });
-        self.units.len() - 1
+        let i = self.units.len() - 1;
+        let doors = if team == 1 { HOMES } else { FOES };
+        if (team < 0 && self.mode != "rescue") || (team > 0 && k >= 2) {
+            if let Some(lane) = doors.iter().position(|&d| d == p) {
+                self.start_lane(i, lane);
+            }
+        }
+        i
     }
     pub fn population(&self, team: i32) -> usize {
         self.units
@@ -394,6 +416,16 @@ impl Game {
         };
         let lane = if (0..4).contains(&self.exit_index) {
             self.exit_index as usize
+        } else if k >= 2 && (matches!(self.mode, "survive" | "gather") || k == 6) {
+            // Rank by standing defence then the incoming wave. Manual orders
+            // always keep their chosen opening.
+            let mut cover = [0i32; 4];
+            for u in &self.units {
+                if u.lane >= 0 && u.cursor.is_some() {
+                    cover[u.lane as usize] += if u.team < 0 { -8 } else { u.hp.ceil() as i32 };
+                }
+            }
+            (0..4).min_by_key(|&i| cover[i]).unwrap()
         } else {
             self.spawn_id as usize % 4
         };
@@ -435,8 +467,9 @@ impl Game {
         true
     }
     pub fn direct(&mut self, p: V) {
-        self.rally = self.map.walkable(p);
         self.order_time = 6.;
+        self.select_lanes(p);
+        self.rally_until = self.elapsed + 6.;
         self.emit(self.rally, "born", "Rally!");
     }
     pub fn medal_earned(&self) -> bool {
@@ -455,7 +488,7 @@ impl Game {
         } else {
             self.captive
         };
-        self.map.path(start, dest, false)
+        self.branch(start, dest, 0, lane as i32)
     }
     fn send_wave(&mut self) {
         let period = if self.skirmish {
@@ -505,7 +538,7 @@ impl Game {
         if self.mode == "rescue" && (self.created > 0 || self.order_time > 0.) {
             self.rescue_started = true;
         }
-        self.order_time = (self.order_time - dt).max(0.);
+
         for c in &mut self.cooldown {
             *c = (*c - dt as f64).max(0.);
         }
@@ -536,6 +569,13 @@ impl Game {
             }
         }
         self.units.retain(|u| u.hp > 0.);
+        if self.order_time > 0. {
+            self.order_time = (self.rally_until - self.elapsed).max(0.) as f32;
+            if self.order_time <= 0.00001 {
+                self.order_time = 0.;
+                self.rally_edges.clear();
+            }
+        }
         let goal = LEVELS[self.level].2;
         if self.hp <= 0 || self.mode == "rescue" && self.elapsed >= self.rescue_limit as f64 {
             self.result = -1;

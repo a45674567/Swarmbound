@@ -17,13 +17,14 @@ const HELP: &str = "\
 SWARMBOUND   |   Terminal campaign
 Time pauses until you press Enter (5s) or type wait SECONDS (1-600).
 1-8 [EXIT]   Hatch a bug. Try 1 2 for an ant at exit 2. Exits run 1-4 north to south.
-rally X Y    Direct fighters for 6s. Use map for coordinates.
+rally X Y    Aim at a lane for 6s. Fighters turn at the next junction.
 heal         Spend 5 dew to heal your hive and swarm.
 missions     List campaign progress for this session.
 story N      Start an open mission. Rescue missions unlock new bugs.
 skirmish N   Fight on map N with all bugs. No campaign rewards.
 restart      Retry the current battle.
 map          Show the field. H home, E enemy hive, # rock, ~ water, * flower,
+             - ground lane, : crossing, o junction,
              + nectar, ? captive, ! rally, 1-8 your bugs, x enemy, Q Queen.
 help         Show commands. Type quit to leave.";
 
@@ -61,6 +62,14 @@ fn field(g: &Game) {
     }
     let mut mark =
         |p: Vec2, c| grid[(p.y.round() as usize).min(20)][(p.x.round() as usize).min(32)] = c;
+    for edge in g.lanes.iter().filter(|e| e.kind == 0) {
+        for &p in &edge.points {
+            mark(p, if edge.to == edge.lane { '-' } else { ':' });
+        }
+    }
+    for edge in g.lanes.iter().filter(|e| e.kind == 0 && e.lane != e.to) {
+        mark(edge.points[0], 'o');
+    }
     for &p in &g.map.plants {
         mark(p, '*');
     }
@@ -110,6 +119,15 @@ fn status(g: &Game) {
         g.population(1),
         LIMIT
     );
+    if g.order_time > 0. {
+        println!(
+            "Rally {:.1}s | ground {} | air {} | swimmers {}",
+            g.order_time,
+            g.rally_lanes[0] + 1,
+            g.rally_lanes[1] + 1,
+            g.rally_lanes[2] + 1
+        );
+    }
     if g.result == 0 {
         for (i, bug) in BUGS.iter().enumerate().filter(|(i, _)| g.unlocked(*i)) {
             print!("  {} {bug} ({})", i + 1, COST[i]);

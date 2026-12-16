@@ -11,8 +11,15 @@ fn orders(g: &mut Game, rescues: bool) {
         if g.units.iter().filter(|u| u.k == 1).count() < 5 {
             let _ = g.hatch(1);
         }
-        if !gather || g.population(-1) > 0 {
-            g.exit_index = 3;
+        if !gather
+            || (g.population(-1) > 0
+                && g.units.iter().filter(|u| u.team == 1 && u.k == 2).count() < 6)
+        {
+            g.exit_index = if matches!(g.mode, "survive" | "gather") {
+                -1
+            } else {
+                3
+            };
             let _ = g.hatch(2);
         }
         return;

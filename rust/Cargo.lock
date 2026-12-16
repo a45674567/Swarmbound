@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "swarmbound"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "glam 0.30.10",
  "godot",

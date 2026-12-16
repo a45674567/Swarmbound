@@ -27,6 +27,21 @@ func click(x:int,y:int,button := MOUSE_BUTTON_LEFT):
 		root.push_input(event,true)
 		await process_frame
 
+# Resolve by label and use the actual bounds, including touch scaling.
+func center(button:Control) -> Vector2:
+	return button.get_global_rect().get_center()
+
+func target(label:String) -> Vector2:
+	for b in app.buttons + app.portraits:
+		if b.text == label or b.tooltip_text.get_slice("  ·  ",0) == label:
+			return center(b)
+	check(false,"Missing button %s on %s"%[label,app.view])
+	return Vector2(-1,-1)
+
+func press_button(label:String):
+	var pos := target(label)
+	await click(roundi(pos.x),roundi(pos.y))
+
 func key(k:Key):
 	for pressed in [true,false]:
 		var e := InputEventKey.new()
@@ -40,17 +55,21 @@ func _initialize():
 	app = preload("res://main.tscn").instantiate()
 	root.add_child(app)
 	await capture("title")
-	await click(990,225)
+	await press_button("Options")
+	check(app.view=="options","Open options")
+	await capture("options")
+	await press_button("Main menu")
+	await press_button("Play Story")
 	check(app.view == "map","Story opens the map")
 	await capture("map")
-	await click(1190,97)
+	await press_button("Colony")
 	check(app.view == "status","Open status")
 	await capture("status")
-	await click(639,565)
-	await click(225,520)
+	await press_button("Mission map")
+	await press_button("Hard Working")
 	check(app.view == "brief","Mission briefing")
 	await capture("brief")
-	await click(747,597)
+	await press_button("Begin mission")
 	check(app.view == "play","Start the first mission")
 	if app.view != "play":
 		quit(1)
@@ -58,13 +77,14 @@ func _initialize():
 	await capture("intro")
 	await click(640,356)
 	check(app.garden.intro <= 0,"Skip intro")
-	await click(45,93)
+	var ant := center(app.actions[0])
+	await click(roundi(ant.x),roundi(ant.y))
 	check(app.pending == 0 and app.game.population() == 1,"Choose an ant before committing to the hatch")
 	await capture("choose")
 	var portal:Vector2 = app._exit_point(2)
 	await click(roundi(portal.x),roundi(portal.y))
 	check(app.game.units[1].p.distance_to(Colony.HOMES[2]) < 1,"Uses selected entrance")
-	check(app.game.population() == 2,"Hatch from the left hand menu")
+	check(app.game.population() == 2,"Hatch from the species bar")
 	await key(KEY_1)
 	check(app.game.population() == 2,"Cooldown rejects a duplicate order")
 	await click(608,373)
@@ -80,33 +100,37 @@ func _initialize():
 	var paused:float = app.game.elapsed
 	await process_frame
 	check(paused == app.game.elapsed,"Time freezes while paused")
+	await press_button("Settings")
+	check(app.view=="options" and paused==app.game.elapsed,"Options pause the battle")
+	await key(KEY_ESCAPE)
+	check(app.view=="pause","Back from battle options returns to pause")
 	await key(KEY_SPACE)
-	await click(642,685)
+	await press_button("Field Guide")
 	check(app.view == "help","Help")
 	await capture("help")
-	await click(632,624)
+	await press_button("Return to battle")
 	check(app.view == "play","Return from help")
 	await key(KEY_ESCAPE)
-	await click(626,307)
+	await press_button("Restart")
 	check(app.game.population() == 1,"Restart")
 	await key(KEY_ESCAPE)
-	await click(625,519)
+	await press_button("Main Menu")
 	check(app.view == "home","Main menu")
-	await click(999,315)
+	await press_button("Skirmish")
 	check(app.view == "skirmish","Skirmish")
 	await capture("skirmish")
 	for index in 6:
-		await click(727,540)
-		check(app.game.skirmish,"Start a skirmish")
+		await press_button("Play")
+		check(app.game.skirmish and app.game.region==app.REGIONS[index],"Start skirmish in "+app.GARDENS[index])
 		await click(625,386)
 		await key(KEY_2)
 		await key(KEY_3)
 		await key(KEY_5)
 		await capture("region"+str(index))
 		await key(KEY_ESCAPE)
-		await click(640,448)
+		await press_button("Skirmish")
 		check(app.view == "skirmish","Return to skirmish")
-		await click(858,296)
+		await press_button(app.GARDENS[(index+1)%6])
 		check(app.selection == (index+1)%6,"Next arena")
 	app.music.stop()
 	for player in app.voices:

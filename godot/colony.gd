@@ -5,9 +5,9 @@ extends RefCounted
 const BUGS = [
 	# name, cost, hatch time, health, speed, damage, hive damage, behaviour
 	["Ant", 0, 10, 12, 1.08, 3, 0, "Returns loose nectar to the nearest entrance."],
-	["Bee", 2, 14, 15, 1.32, 3, 0, "Flies straight to a flower for nectar."],
+	["Bee", 2, 14, 15, 1.32, 3, 0, "Follows a flight lane, then branches off to a flower."],
 	["Little Beetle", 3, 13, 32, .92, 7, 10, "Fights through ants and enters the enemy hive."],
-	["Militant", 3, 9, 26, 1.21, 6, 5, "A fast soldier that chases nearby raiders."],
+	["Militant", 3, 9, 26, 1.21, 6, 5, "A fast soldier that fights along its lane."],
 	["Wild Bee", 4, 12, 25, 1.44, 6, 10, "Flies over rocks and attacks from a distance."],
 	["Rhino", 5, 16, 68, .78, 11, 20, "Heavy armour and a devastating hive charge."],
 	["Ladybird", 3, 10, 45, 1.08, 8, 0, "Stays near the entrances to defend the hive."],
@@ -22,8 +22,8 @@ const LEVELS = [
 	["Wild at Heart","rescue","sand",4,4,15,0.0],
 	["Toadstool Trail","attack","grove",100,5,12,8.2],
 	["The Sleeping Giant","rescue","grove",5,5,18,0.0],
-	["Full to Bursting","gather","meadow",100,6,0,8.4],
-	["Across the Water","survive","pond",360,6,12,6.4],
+	["Full to Bursting","gather","meadow",100,6,0,13.5],
+	["Across the Water","survive","pond",360,6,12,8.0],
 	["Spotted Wings","rescue","pond",6,6,18,0.0],
 	["Last Light","attack","dusk",100,7,12,6.0],
 	["Stranded","rescue","sand",7,7,20,0.0],
@@ -51,6 +51,9 @@ var stones:Array[Vector3] = [] # x, z, radius
 var drops:Array[Dictionary] = []
 var units:Array[Dictionary] = []
 var captive := Vector2(24,10)
+var lanes:Array = []
+var rally_lanes:Array = []
+var rally_edges:Array = []
 var rally := Vector2.ZERO
 var order_time := 0.0
 var queen_alive := false
@@ -122,6 +125,7 @@ func _send(cmd:Command,a:float=0,b:float=0,c:float=0) -> String:
 func _init(index:int, free_play := false, strength := 1.0):
 	core = _web_core() if OS.has_feature("web") else ClassDB.instantiate("SwarmCore")
 	var initial:Dictionary = JSON.parse_string(_send(Command.START,index,int(free_play),strength))
+	lanes = initial.get("lanes",[])
 	info = LEVELS[index]
 	level = index
 	skirmish = free_play
@@ -150,6 +154,8 @@ func _apply(state:Dictionary):
 	elapsed = state.elapsed
 	result = int(state.result)
 	cooldown = state.cooldown
+	rally_lanes = state.get("rally_lanes",[0,0,0])
+	rally_edges = state.get("rally_edges",[])
 	rally = _point(state.rally)
 	order_time = state.order_time
 	queen_alive = state.queen_alive
