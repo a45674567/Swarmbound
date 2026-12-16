@@ -2,27 +2,29 @@
 
 Lead a colony of armored jade ants through a garden of giant daisies. Collect nectar, rescue new species and hold off the red hive across 13 missions. Skirmish opens all eight species, six environments and three difficulty settings from the start.
 
-![Swarmbound title screen](docs/0.7/title.jpg)
+![Swarmbound title screen](docs/0.9/title.jpg)
 
 ## Play
 
-**[Download the 0.8.0 prerelease](https://github.com/a45674567/Swarmbound/releases/tag/v0.8.0)** · [Models and screenshots](docs/0.7/README.md) · [Campaign and test record](docs/roadmap.md)
+**[Download the 0.9.0 prerelease](https://github.com/a45674567/Swarmbound/releases/tag/v0.9.0)** · [Watch a rally](docs/0.9/rally.mp4) · [New gardens and gameplay](docs/0.9/README.md) · [Campaign and test record](docs/roadmap.md)
 
 The 3D game runs the battle simulation in Rust and uses Godot 4 for rendering, sound and controls. The browser version loads the same Rust code as WebAssembly.
 
-[Windows x64](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Windows.zip) · [Linux x64](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Linux.zip) · [Web ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Web.zip) · [Godot project with compiled libraries](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Godot.zip) · [SHA-256](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/SHA256SUMS)
+[Windows x64](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-Windows.zip) · [Linux x64](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-Linux.zip) · [Web ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-Web.zip) · [Godot project with compiled libraries](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-Godot.zip) · [SHA-256](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/SHA256SUMS)
 
-- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
-- [Mac universal ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-macOS.zip) supports Apple silicon and Intel running macOS 11 or newer. The app is ad hoc signed and lacks Apple notarization, so macOS may block the first launch.
+- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
+- [Mac universal ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-macOS.zip) supports Apple silicon and Intel running macOS 11 or newer. The app is ad hoc signed and lacks Apple notarization, so macOS may block the first launch.
 - On Windows or Linux, extract the entire archive. Keep the executable, its matching `.pck` and the Rust library together. The Linux build requires glibc 2.34 or newer. Linux users may need to run `chmod +x Swarmbound-Linux`.
 - For the Web build, extract the archive and run `python3 -m http.server 3000 --bind 127.0.0.1` in its directory. Open [localhost:3000](http://localhost:3000) in a WebGL 2 browser. Landscape orientation works best on phones. A hardware-accelerated graphics driver is recommended.
-- The [standalone Rust terminal edition](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Terminal.zip) contains Windows, Linux and Mac binaries. It advances only when you give a time command. [Terminal instructions](rust/README.md#terminal-campaign)
+- The [standalone Rust terminal edition](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-Terminal.zip) contains Windows, Linux and Mac binaries. It advances only when you give a time command. [Terminal instructions](rust/README.md#terminal-campaign)
 
-Choose **Play Story** and select the first green marker. Read the briefing and tap **Begin mission**. Tap the field to skip the opening shot. Choose the ant portrait and click one of the four arrows by the left hive. Each free worker uses the entrance you picked. Ants bring loose nectar to the closest hive opening. Bees cost two nectar and fly directly to flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
+Choose **Play Story** and select the first green marker. Read the briefing and tap **Begin mission**. Tap the field to skip the opening shot. Choose the ant portrait and click one of the four arrows by the left hive. Each free worker uses the entrance you picked. Ants bring loose nectar to the closest hive opening. Bees cost two nectar and use flight lanes to reach flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
 
 Open **Field Guide** and choose **Enlarge** to inspect a model. Drag it to rotate or use the arrow keys. Select any of the eight portraits to compare species. During a mission, **Help** opens the same guide and pauses the battle.
 
-![Worker ant in the large model viewer](docs/0.7/worker.jpg)
+**Rally at a junction.** Tap a path to steer fighters for six game seconds. Ground troops follow the solid trail. Flyers take the dashed route and Water Beetles can cross marked shallows. Fighters finish a turn already in progress when the timer ends. Tap again to give a fresh order. Hold a portrait on a touchscreen to see its description.
+
+![Ground and flight paths in the Meadow](docs/0.9/meadow.jpg)
 
 ## Colony controls
 
@@ -33,10 +35,11 @@ Open **Field Guide** and choose **Enlarge** to inspect a model. Drag it to rotat
 | Click or tap the ground | Rally fighters for six seconds. Workers keep gathering. |
 | Right mouse drag | Inspect and orbit a point. Release to return. |
 | Wheel | Zoom at the pointer. |
-| View or C | Follow a bug or return to the overhead camera. |
+| Camera or C | Follow a bug or return to the overhead camera. |
 | Heal or H | Spend five blue drops to restore swarm and hive health. |
 | 1x / 2x or F | Change speed. |
-| Space / Esc | Pause or resume. |
+| F3 | Show or hide the full route network. |
+| Menu, Space or Esc | Pause or resume. |
 | Android Back | Cancel an entrance selection, pause or resume a battle, or return to the previous screen. |
 | M | Toggle audio. |
 
@@ -48,11 +51,11 @@ After the first victory, the map offers both a rescue and an attack. A rescue ad
 
 Progress and preferences are saved locally in `user://garden.cfg`. Web and native installations have separate saves. Options can disable the intro and switch between Full and Light graphics. Mobile and Web default to Light.
 
-![Nectar gatherers in Daisy Dell](docs/0.7/meadow.jpg)
+![Lily Pond](docs/0.9/pond.jpg)
 
 ## Development
 
-For an editor-ready copy, extract the [Godot project ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Godot.zip), open project.godot in **Godot 4.7.2** and press **F5**.
+For an editor-ready copy, extract the [Godot project ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/6eeef236cf0429b0307d15ffa0bdf94bff2b338e/Swarmbound-Godot.zip), open project.godot in **Godot 4.7.2** and press **F5**.
 
 For a source checkout, [build the Rust libraries](rust/README.md) for the editor and each export target. The commands below assume a Linux x64 host with WebAssembly support. Use the Compatibility renderer and standard Godot export templates.
 
@@ -68,6 +71,9 @@ godot --headless --script tests/main_path.gd
 godot --headless --script tests/campaign.gd
 godot --headless --script tests/controls.gd
 godot --headless --script tests/guide.gd
+godot --headless --script tests/hud.gd
+godot --headless --script tests/landscape.gd
+godot --headless --script tests/vegetation.gd
 mkdir -p ../play ../../builds
 godot --headless --export-release Web
 godot --headless --export-release Linux
