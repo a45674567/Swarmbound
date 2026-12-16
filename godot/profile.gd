@@ -48,11 +48,7 @@ func rescued_bugs() -> int:
 	return mask
 
 func setup(game:Colony):
-	if not game.skirmish:
-		game.rescued = rescued_bugs()
-		game.available = Colony.BUGS.size()
-		game.trial = trial_ready()
-		game.hero = game.trial or essence >= HERO_COST
+	game.configure(cleared,essence,trial_used)
 
 func record(game:Colony) -> int:
 	if game.skirmish or game.result != 1:

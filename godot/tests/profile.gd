@@ -56,7 +56,7 @@ func _initialize():
 	restored.record(rescue_swimmer)
 	restored.setup(pond)
 	check(pond.unlocked(7) and pond.hatch(7) == "","rescue available on previous missions")
-	check(pond.paths.is_point_solid(Vector2i(28,4)) and not pond.swimmer_paths.is_point_solid(Vector2i(28,4)),"water only passable by swimmers")
+	check(pond.blocked(Vector2(14,2),false) and not pond.blocked(Vector2(14,2),true),"water only passable by swimmers")
 	for d in pond.drops:
 		check(not pond.water(d.p),"loose nectar stays on shore")
 	var old := ConfigFile.new()

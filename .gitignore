@@ -5,3 +5,5 @@
 *.p12
 *.apk
 *.idsig
+/rust/target/
+/godot/native/

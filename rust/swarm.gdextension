@@ -1,0 +1,10 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = "4.5"
+
+[libraries]
+linux.x86_64 = "res://native/libswarmbound.so"
+windows.x86_64 = "res://native/swarmbound.dll"
+macos = "res://native/libswarmbound.dylib"
+android.arm64 = "res://native/libswarmbound.arm64.so"
+android.arm32 = "res://native/libswarmbound.arm32.so"

@@ -517,10 +517,7 @@ func _after_victory():
 		return
 	_reset("ending")
 	var home := Colony.new(0)
-	home.units[0].cargo = true
-	for k in range(1,8):
-		if game.unlocked(k):
-			home._spawn(k,1,Vector2(10.8+(k%3)*.91,9.5+(k/3)*.84))
+	home.celebrate(game.rescued)
 	garden.build(home,false)
 	garden.inspect(Vector2(10.55,10.7),3.15)
 	var shade := ColorRect.new()
