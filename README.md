@@ -1,23 +1,25 @@
 # Swarmbound · Godot 4
 
-Lead a colony of tiny blue ants through a garden of giant daisies. Collect nectar, rescue new species and hold off the red hive across 13 missions. Skirmish opens all eight species, six environments and three difficulty settings from the start.
+Lead a colony of armored jade ants through a garden of giant daisies. Collect nectar, rescue new species and hold off the red hive across 13 missions. Skirmish opens all eight species, six environments and three difficulty settings from the start.
 
-![Swarmbound title screen](docs/godot-title.jpg)
+![Swarmbound title screen](docs/0.7/title.jpg)
 
 ## Play
 
-**[Download the 0.6 prerelease](https://github.com/a45674567/Swarmbound/releases/tag/v0.6.0)** · [New mechanics, screenshots and test record](docs/roadmap.md)
+**[Download the 0.7.1 prerelease](https://github.com/a45674567/Swarmbound/releases/tag/v0.7.1)** · [Models and screenshots](docs/0.7/README.md) · [Campaign and test record](docs/roadmap.md)
 
 Open [the Godot project](godot/project.godot) in **Godot 4.7.2** and press **F5**. For a packaged copy, check [GitHub Releases](https://github.com/a45674567/Swarmbound/releases).
 
-- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/dd64c88ae78e7720d602917277c6f9046211bdc9/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
-- [Mac universal ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/dd64c88ae78e7720d602917277c6f9046211bdc9/Swarmbound-macOS.zip) supports Apple silicon and Intel. The app is ad hoc signed and lacks Apple notarization, so macOS may block the first launch.
+- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/df4076cc89e95f043e14b277a5134689f23214f7/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
+- [Mac universal ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/df4076cc89e95f043e14b277a5134689f23214f7/Swarmbound-macOS.zip) supports Apple silicon and Intel. The app is ad hoc signed and lacks Apple notarization, so macOS may block the first launch.
 - On Windows or Linux, extract the entire archive. Keep the executable and its matching `.pck` together. Linux users may need to run `chmod +x Swarmbound-Linux`.
 - For the Web build, extract the archive and run `python3 -m http.server 3000 --bind 127.0.0.1` in its directory. Open [localhost:3000](http://localhost:3000) in a WebGL 2 browser. Landscape orientation works best on phones. A hardware-accelerated graphics driver is recommended.
 
 Choose **Play Story** and select the first green marker. Read the briefing and tap **Begin mission**. Tap the field to skip the opening shot. Choose the ant portrait and click one of the four arrows by the left hive. Each free worker uses the entrance you picked. Ants bring loose nectar to the closest hive opening. Bees cost two nectar and fly directly to flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
 
-![Opening camera move](docs/0.6/newintro.jpg)
+Open **Field Guide** and choose **Enlarge** to inspect a model. Drag it to rotate or use the arrow keys. Select any of the eight portraits to compare species. During a mission, **Help** opens the same guide and pauses the battle.
+
+![Worker ant in the large model viewer](docs/0.7/worker.jpg)
 
 ## Colony controls
 
@@ -43,7 +45,7 @@ After the first victory, the map offers both a rescue and an attack. A rescue ad
 
 Progress and preferences are saved locally in `user://garden.cfg`. Web and native installations have separate saves. Options can disable the intro and switch between Full and Light graphics. Mobile and Web default to Light.
 
-![Wild Meadow skirmish](docs/godot-meadow.jpg)
+![Nectar gatherers in Daisy Dell](docs/0.7/meadow.jpg)
 
 ## Development
 
@@ -58,6 +60,7 @@ godot --headless --script tests/tactics.gd
 godot --headless --script tests/main_path.gd
 godot --headless --script tests/campaign.gd
 godot --headless --script tests/controls.gd
+godot --headless --script tests/guide.gd
 mkdir -p ../play ../../builds
 godot --headless --export-release Web
 godot --headless --export-release Linux
@@ -77,7 +80,8 @@ zipalign -c -P 16 4 Swarmbound-Android.apk
 ```
 
 - [colony.gd](godot/colony.gd) handles pathfinding, combat, nectar, population and objectives at 30 ticks per second.
-- [garden.gd](godot/garden.gd) builds terrain, plants, animated insects and the camera.
+- [garden.gd](godot/garden.gd) builds terrain, plants and the camera.
+- [swarm.gd](godot/swarm.gd) draws animated insect parts from [Blender](tools/insects.py). [specimen.gd](godot/specimen.gd) uses the same meshes for the Field Guide.
 - [profile.gd](godot/profile.gd) tracks branches, rescues, essence and medals, and imports saves from 0.2.
 - [story.gd](godot/story.gd) supplies chapter text, branching dialogue and mission briefings.
 - [main.gd](godot/main.gd) handles menus, input, saving, sound and mission feedback.
