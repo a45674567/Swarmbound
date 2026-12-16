@@ -12,7 +12,7 @@ Type `1 2` to send a worker out of the second entrance. Use `wait 10` to play te
 
 ## 3D builds
 
-The [Godot project ZIP](https://github.com/a45674567/Swarmbound/releases/tag/v0.9.0) includes ready-to-use backends for every supported platform. For a source checkout, first build the backend for the machine running the editor. Add any export targets you plan to ship. Close Godot before replacing its loaded libraries. For example, on Linux x86-64, to run locally and export for the browser, use
+The [Godot project ZIP](https://github.com/a45674567/Swarmbound/releases/tag/v0.9.1) includes ready-to-use backends for every supported platform. For a source checkout, first build the backend for the machine running the editor. Add any export targets you plan to ship. Close Godot before replacing its loaded libraries. For example, on Linux x86-64, to run locally and export for the browser, use
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -38,7 +38,7 @@ For Android 32-bit, [the ARMv7 helper](../tools/build-armv7.sh) applies an 8-byt
 
 [Game](src/lib.rs) owns each battle, including waves, objectives, cooldowns and nectar. [Behavior](src/behavior.rs) handles targeting, attacks, foraging and rescues. [Lanes](src/lanes.rs) builds the map curves. [March](src/march.rs) advances formations, resolves merges and changes lanes at junctions. [Foraging](src/foraging.rs) joins the graph to supplies and captives using the [navigation grid](src/navigation.rs). [Profile](src/campaign.rs) handles unlocks, hero eligibility and the terminal campaign. Godot keeps the existing ConfigFile save format, menus, models, lighting, audio and inputs.
 
-[The bridge](src/bridge.rs) exposes the same commands through a native GDExtension or a WebAssembly instance. A battle advances at 30 ticks per simulated second. The [Godot adapter](../godot/colony.gd) reads a snapshot of the field and consumes each effect once. Start returns the static lanes once. Each snapshot includes the time left, target lanes and edge indices to highlight. The terminal map marks ground lanes with a dash, crossing paths with a colon and junctions with a small o.
+[The bridge](src/bridge.rs) exposes the same commands through a native GDExtension or a WebAssembly instance. A battle advances at 30 ticks per simulated second. The [Godot adapter](../godot/colony.gd) reads a snapshot of the field and consumes each effect once. Start sends the static lanes and pond dimensions once for terrain generation. Snapshots carry the rally flag position and time left. The simulation keeps track of ground, flight and swimming targets internally. The terminal map also leaves routes hidden.
 
 ```sh
 cd rust
