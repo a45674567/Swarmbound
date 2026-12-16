@@ -92,55 +92,38 @@ impl Game {
             slot,
             offset: 0.,
         });
-        if self.order_time > 0. && u.team > 0 {
-            self.preview();
-        }
     }
 
     pub(crate) fn select_lanes(&mut self, p: V) {
+        let water_order = self.map.water(p) && self.units.iter().any(|u| u.team > 0 && u.k == 7);
         for network in 0..3 {
-            let (lane, pos) = self
+            let main = self
                 .lanes
                 .iter()
-                .filter(|e| e.kind == network && e.to == e.lane)
-                .map(|e| (e.lane, e.nearest(p)))
-                .min_by(|a, b| a.1.distance_squared(p).total_cmp(&b.1.distance_squared(p)))
-                .unwrap();
-            self.rally_lanes[network] = lane;
-            if network == 0 {
-                self.rally = pos;
-            }
-        }
-        self.preview();
-    }
-
-    // Highlight only the next actionable turns. The UI never invents its own
-    // path or promises the player a shortcut through a rock.
-    fn preview(&mut self) {
-        self.rally_edges.clear();
-        for u in &self.units {
-            let Some(cursor) = u.cursor else {
-                continue;
+                .filter(|e| e.kind == network && e.to == e.lane);
+            let nearest = |a: &(usize, V), b: &(usize, V)| {
+                a.1.distance_squared(p).total_cmp(&b.1.distance_squared(p))
             };
-            if u.team < 0 {
-                continue;
-            }
-            let edge = &self.lanes[cursor.edge];
-            let mut lane = edge.to;
-            let mut remaining = self.order_time * SPEED[u.k] - (edge.length() - cursor.distance);
-            if !self.rally_edges.contains(&cursor.edge) {
-                self.rally_edges.push(cursor.edge);
-            }
-            for stage in edge.stage + 1..STAGES {
-                if remaining <= 0. {
-                    break;
-                }
-                let next = self.edge_at(edge.kind, stage, lane, self.rally_lanes[edge.kind]);
-                if !self.rally_edges.contains(&next) {
-                    self.rally_edges.push(next);
-                }
-                remaining -= self.lanes[next].length();
-                lane = self.lanes[next].to;
+            // Project onto submerged samples only, even if the tap is right
+            // beside a dry approach. Keep the regular projection as fallback.
+            let wet = if network == 2 && water_order {
+                main.clone()
+                    .flat_map(|e| e.points.iter().map(move |&at| (e.lane, at)))
+                    .filter(|(_, at)| self.map.water(*at))
+                    .min_by(nearest)
+            } else {
+                None
+            };
+            let (lane, pos) = wet.unwrap_or_else(|| {
+                main.map(|e| (e.lane, e.nearest(p)))
+                    .min_by(nearest)
+                    .unwrap()
+            });
+            self.rally_lanes[network] = lane;
+            // A channel tap should not put the only flag on a distant bank.
+            // Ground fighters still receive their own nearest dry lane.
+            if network == 0 || wet.is_some() {
+                self.rally = pos;
             }
         }
     }
@@ -348,13 +331,11 @@ mod tests {
         g.spawn(5, 1, HOMES[0]);
         g.direct(FOES[1]);
         assert_eq!(g.rally_lanes, [1, 1, 1]);
-        assert!(g.rally_edges.iter().any(|&n| g.lanes[n].to == 1));
         advance(&mut g, 179);
         assert!(g.order_time > 0.);
         assert_eq!((current(&g).lane, current(&g).to), (0, 1));
         advance(&mut g, 1);
         assert_eq!(g.order_time, 0.);
-        assert!(g.rally_edges.is_empty());
         advance(&mut g, 180);
         assert_eq!(g.units[0].lane, 1);
         for _ in 0..1500 {
@@ -414,6 +395,64 @@ mod tests {
         assert!(g.units[0].p.x > p.x + 0.75);
         assert_eq!(g.units[0].lane, 0);
     }
+    #[test]
+    fn channels_are_exclusive_and_lead_to_the_far_bank() {
+        for (level, lane, tap) in [
+            (8, 0, V::new(12., 3.)),
+            (8, 3, V::new(16., 17.)),
+            (12, 0, V::new(17., 5.)),
+            (12, 1, V::new(17., 8.)),
+        ] {
+            let mut g = Game::new(level, level == 8, 1.);
+            g.units.clear();
+            g.countdown = 1000.;
+            g.enemy_hp = 1000;
+            g.spawn(7, 1, HOMES[lane]);
+            g.spawn(2, 1, HOMES[lane]);
+            g.direct(tap);
+            assert_eq!(g.rally_lanes[2], lane);
+            assert!(g.map.water(g.rally), "level {level} lane {lane}");
+            assert!(g.map.blocked(g.rally, false) && !g.map.blocked(g.rally, true));
+            let mut entries = 0;
+            let mut wet = false;
+            let mut emerged = false;
+            for _ in 0..1800 {
+                g.tick(DT);
+                for u in &g.units {
+                    let water = g.map.water(u.p);
+                    if u.k == 7 {
+                        assert_eq!(u.swimming, water);
+                        entries += usize::from(!wet && water);
+                        emerged |= wet && !water;
+                        wet = water;
+                    } else {
+                        assert!(!water && !u.swimming);
+                    }
+                }
+                if g.units.is_empty() {
+                    break;
+                }
+            }
+            assert_eq!(entries, 1, "level {level} lane {lane}");
+            assert!(emerged && g.units.is_empty());
+        }
+    }
+
+    #[test]
+    fn water_rally_joins_at_a_launch_and_stays_after_expiry() {
+        let mut g = Game::new(8, true, 1.);
+        g.units.clear();
+        g.countdown = 1000.;
+        g.spawn(7, 1, HOMES[1]);
+        g.spawn(3, 1, HOMES[1]);
+        g.direct(V::new(13., 3.));
+        advance(&mut g, 180);
+        assert_eq!(g.order_time, 0.);
+        advance(&mut g, 150);
+        assert!(g.units[0].swimming && g.units[0].lane == 0);
+        assert!(!g.map.water(g.units[1].p));
+    }
+
     #[test]
     fn congested_column_clears_the_merge() {
         let mut g = meadow();

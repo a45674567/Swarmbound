@@ -47,23 +47,16 @@ func _initialize():
 			for exit in 4:
 				for panel in app.hud_rects:
 					check(not panel.grow(24).has_point(app._exit_point(exit)),"Entrances stay exposed")
-			check(app.game.lanes.size()==app.lane_geometry.size(),"Preview matches the current arena")
 			check(app.game.lanes.size()>0,"Lane graph received")
 		for edge in app.game.lanes:
 			for pt in edge.points:
 				var pos:Vector2 = app.garden.screen(Colony._point(pt),.89 if edge.kind==1 else .1)
 				check(not app.hud_rects[3].has_point(pos),"Large dock does not cover lower lane")
 		await hold_portrait()
-		await key(KEY_F3)
-		check(app.show_lanes,"Developer route view")
-		await key(KEY_F3)
-		check(not app.show_lanes,"Exit developer route view")
 		await key(KEY_3)
 		await click(640,360)
 		check(app.game.order_time==6.,"One tap begins a six-second rally")
-		check(not app.game.rally_edges.is_empty(),"Fighter has a projected course")
-		for index in app.game.rally_edges:
-			check(not app.lane_geometry[int(index)].is_empty(),"All highlighted arcs have geometry")
+		check(app.garden._trail(app.game.rally) > .8,"Flag sits on the worn ground")
 		await press_button("Speed")
 		check(app.speed==2 and app.game.order_time==6.,"Speed control does not issue an order")
 	print("HUD checks ", "failed" if failed else "passed")

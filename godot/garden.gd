@@ -96,7 +96,10 @@ func _camera():
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 
 func screen(p:Vector2,h := .0) -> Vector2:
-	return camera.unproject_position(_at(p,h))
+	var pos := _at(p,h)
+	if game.water(p):
+		pos.y = -.21+h
+	return camera.unproject_position(pos)
 
 func ground(pos:Vector2) -> Vector2:
 	var a := camera.project_ray_origin(pos)
@@ -184,17 +187,22 @@ func _height(p:Vector2) -> float:
 	var wear := _trail(p)
 	var base := noise.get_noise_2dv(p*.56)*.53 + noise.get_noise_2dv(p*3)*.032
 	base += sin(p.y*1.6+sin(p.x*.58))*.139
-	# Scrape broad shallow roads, leaving a lip under the plant roots.
-	base = base*(1.-.29*wear) + .11 - .165*wear
 	for st in game.stones:
 		var d := p.distance_squared_to(Vector2(st.x,st.y))/(st.z*st.z)
 		if d < 3.61:
 			base += .42*(1.0-smoothstep(.06,3.61,d))
+	# Cut a shallow bed through the rolling ground, including rock skirts.
+	# Leave a broken lip of displaced soil under the roots on either side.
+	var tread := lerpf(wear,smoothstep(.04,.98,wear),.35)
+	var lip := smoothstep(0.,.14,wear)*(1.-smoothstep(.14,.52,wear))
+	base = lerpf(base+.16,base*.23-.17,tread) + lip*(.088+base*.04)
 	# Keep the shader's wet line and the simulation's bank coincident.
 	if game.region == "pond" or game.mode == "boss":
 		var shore:float = game.shore(p)
 		if shore <= 0.:
-			return -.21+(-.49+.085*base)*smoothstep(0.,1.85,-shore)
+			# Scour the bed in open channels without moving the waterline.
+			var current := landscape.channel(p)*smoothstep(0.,.78,-shore)
+			return -.21+(-.43+.085*base)*smoothstep(0.,1.85,-shore)-.26*current
 		base = lerpf(-.21,maxf(base,-.105),smoothstep(0.,.87,shore))
 	for e in entrances:
 		var d := p.distance_squared_to(e)
@@ -241,6 +249,7 @@ func _soil():
 				if d < 2.9:
 					shade *= lerpf(.62,1.,smoothstep(.03,1.42,d))
 					soil += .47*(1.-smoothstep(.2,2.9,d))
+			shade = lerpf(shade,.94,landscape.wear[n]*.38)
 			for e in entrances:
 				var d := p.distance_squared_to(e)
 				if d < 2.8:
@@ -306,12 +315,16 @@ func _pond():
 		for j in 14:
 			var z := .7+j*.66
 			var bank := Vector2(17.4+sin(z*.73)*.83+(-2.3 if j%2 else 2.3),z)
+			if landscape.channel(bank) > .25:
+				continue
 			_rock(bank+Vector2(.0,.38),Vector3(.43,.24,.39))
 			_grass(bank,.63,j%3 == 0)
-		_lily(Vector2(16.7,5.2),.65)
+		_lily(Vector2(17.6,2.4),.65)
 	for j in (0 if game.mode == "boss" else 32):
 		var x := rng.randf_range(4.2,27.8)
 		var p := Vector2(x,4.1+sin(x*.55)*1.5 if j%2 else 15.9+cos(x*.52)*1.6)
+		if landscape.channel(p) > .25:
+			continue
 		_rock(p+Vector2(.44,0.),Vector3(.4,.24,.41))
 		_grass(p,.79,j%3 == 0)
 	water_material = landscape.material(preload("res://art/soil/shallows.gdshader"))
@@ -322,11 +335,14 @@ func _pond():
 	for p in ends:
 		for i in 5:
 			var pos:Vector2 = p+Vector2(rng.randf_range(-.33,.33),rng.randf_range(-1.,1.))
+			if landscape.channel(pos) > .24:
+				continue
 			_rock(pos,Vector3(.52,.41,.55)*rng.randf_range(.23,1.))
-		_grass(p,.72)
+		if landscape.channel(p)<.24:
+			_grass(p,.72)
 	for i in (15 if game.mode == "boss" else 68):
 		var p := Vector2(rng.randf_range(4.6,27.4),rng.randf_range(0,20))
-		if game.water(p,-.7) and (game.plants.is_empty() or game._nearest(p,game.plants).distance_to(p)>1.4):
+		if game.water(p,-.7) and landscape.channel(p)<.12 and (game.plants.is_empty() or game._nearest(p,game.plants).distance_to(p)>1.4):
 			var mid := Vector3(p.x,-.145,p.y)
 			var size := rng.randf_range(.6,1.13)
 			_pad(p,size)
@@ -519,7 +535,20 @@ func build(colony:Colony, animate:bool):
 			var p := Vector2(rng.randf_range(3.3,28.7),rng.randf_range(.4,19.6))
 			if _trail(p) < .07:
 				_grass(p,rng.randf_range(.27,.61),i%3==0)
-	# Groups of eroded chips on the path shoulders, with occasional loose grains.
+	# Broken clusters along the banks leave the compacted tread open.
+	for i in (300 if light_mode else 620):
+		var bank := Vector2(rng.randf_range(3.7,28.6),rng.randf_range(.5,19.5))
+		var wear := _trail(bank)
+		if wear < .025 or wear > .32 or game.water(bank,.25):
+			continue
+		if not landscape.sand and rng.randf() < .48:
+			_grass(bank,rng.randf_range(.33,.66))
+		else:
+			for j in rng.randi_range(2,4):
+				var chip := bank+Vector2.from_angle(rng.randf()*TAU)*rng.randf_range(.04,.31)
+				if _trail(chip) < .5:
+					_rock(chip,Vector3(.15,.095,.11)*rng.randf_range(.4,1.23))
+	# Loose grains and gravel between the paths.
 	for i in (78 if light_mode else 152):
 		var p := Vector2(rng.randf_range(1,31),rng.randf_range(0,20))
 		if _trail(p) > .6:

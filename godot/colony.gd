@@ -11,7 +11,7 @@ const BUGS = [
 	["Wild Bee", 4, 12, 25, 1.44, 6, 10, "Flies over rocks and attacks from a distance."],
 	["Rhino", 5, 16, 68, .78, 11, 20, "Heavy armour and a devastating hive charge."],
 	["Ladybird", 3, 10, 45, 1.08, 8, 0, "Stays near the entrances to defend the hive."],
-	["Water Beetle", 3, 11, 34, 1.28, 7, 10, "Swims through ponds and raids the red hive."],
+	["Water Beetle", 3, 11, 34, 1.28, 7, 10, "Takes water shortcuts. Tap the water to rally."],
 ]
 const LEVELS = [
 	# name, objective, region, goal, unlock count, initial nectar, enemy interval
@@ -52,8 +52,6 @@ var drops:Array[Dictionary] = []
 var units:Array[Dictionary] = []
 var captive := Vector2(24,10)
 var lanes:Array = []
-var rally_lanes:Array = []
-var rally_edges:Array = []
 var rally := Vector2.ZERO
 var order_time := 0.0
 var queen_alive := false
@@ -154,8 +152,6 @@ func _apply(state:Dictionary):
 	elapsed = state.elapsed
 	result = int(state.result)
 	cooldown = state.cooldown
-	rally_lanes = state.get("rally_lanes",[0,0,0])
-	rally_edges = state.get("rally_edges",[])
 	rally = _point(state.rally)
 	order_time = state.order_time
 	queen_alive = state.queen_alive

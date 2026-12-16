@@ -38,8 +38,6 @@ var right_drag := false
 var drag_origin := Vector2.ZERO
 var save := ConfigFile.new()
 var buttons:Array[Button] = []
-var route_cache := {}
-var route_signature := ""
 var vignette:ShaderMaterial
 
 func _ready():
@@ -638,7 +636,7 @@ func _guide(in_game := false, species := 0, zoomed := false):
 	if OS.has_feature("mobile"):
 		help_text = "Tap a bug and an exit, or double tap a bug for an automatic hatch. Healing costs 5 dew."
 	_label(help_text,136,536,1008,40,19,IVORY,true)
-	_label("Tap a lane to rally for 6 seconds. Fighters change lanes at junctions and keep moving.",136,577,1008,38,19,SPROUT,true)
+	_label("Tap a worn path to rally for 6 seconds. Fighters turn at junctions and keep moving.",136,577,1008,38,19,SPROUT,true)
 	_icon_btn("back","Return to battle" if in_game else "Main menu",113,49,64,60,_play if in_game else _home)
 	_label("Ground and flying bugs use separate routes. Workers keep gathering.",136,618,1008,38,18,IVORY,true)
 
@@ -650,17 +648,13 @@ func _start(index:int, free := false):
 	remaining = 0
 	speed = 1
 	garden.visible = true
-	route_cache.clear()
-	route_signature = ""
 	garden.build(game,not reduced)
 	_play()
 
 var dock:VBoxContainer
 var hud_safe := Rect2(0,0,1280,720)
 var hud_scale := 1.
-var show_lanes := false
 var hud_rects:Array[Rect2] = []
-var lane_geometry:Array[PackedVector2Array] = []
 
 func _safe_rect() -> Rect2:
 	var full := Rect2(Vector2.ZERO,Vector2(1280,720))
@@ -750,13 +744,6 @@ func _play():
 	_btn("Help",0,0,127,46,_guide.bind(true),"",23).tooltip_text = "Field Guide"
 	_icon_btn("camera","Follow bug  ·  C",0,0,52,52,_view)
 	_icon_btn("health","Heal for 5 dew  ·  H",0,0,52,52,_heal)
-	projected.clear()
-	lane_geometry.clear()
-	for edge in game.lanes:
-		var points := PackedVector2Array()
-		for point in edge.points:
-			points.append(Colony._point(point))
-		lane_geometry.append(points)
 	_layout_hud()
 
 func _view():
@@ -1010,7 +997,6 @@ func _unhandled_input(e:InputEvent):
 				KEY_C: _view()
 				KEY_F: _speed()
 				KEY_M: _toggle_sound()
-				KEY_F3: show_lanes = not show_lanes
 	if view != "play":
 		return
 	if e is InputEventMouseButton:
@@ -1113,7 +1099,6 @@ func _paint():
 		_txt("A beautiful day to gather nectar!" if game.mode == "gather" else _lesson(),Vector2(640,682),24)
 		_txt("Tap to skip",Vector2(1180,682),19,GOLD)
 		return
-	_lanes()
 	if game.mode in ["attack","boss"] and not game.skirmish:
 		for i in 4:
 			var origin:Vector2 = garden.screen(Colony.FOES[i],.45)
@@ -1170,20 +1155,11 @@ func _paint():
 		_flag()
 	if pending >= 0:
 		var rescue := pending==0 and game.mode=="rescue"
-		if rescue:
-			var signature := str(game.drops)
-			if signature != route_signature:
-				route_signature = signature
-				for lane in 4:
-					route_cache[lane] = game.worker_route(lane)
 		for i in Colony.HOMES.size():
 			var p := _exit_point(i)
 			var c := JADE
 			if rescue:
-				var route:PackedVector2Array = route_cache[i]
 				c = GOLD if i in [0,3] and not game._nearest_drop(Colony.HOMES[i]).is_empty() else BLUE
-				for j in range(1,route.size(),2):
-					overlay.draw_circle(garden.screen(route[j],.18),3.5,c,true,-1,true)
 			var hover := p.distance_to(ui.get_local_mouse_position()) < 39
 			overlay.draw_circle(p,24,c if hover else INK,true,-1,true)
 			overlay.draw_arc(p,24,0,TAU,36,c,2,true)
@@ -1197,69 +1173,6 @@ func _paint():
 
 func _exit_point(i:int) -> Vector2:
 	return garden.screen(Colony.HOMES[i]+Vector2(1.54,0))
-
-# Curves come directly from the simulation. Cache the projection while the
-# camera stays at rest, particularly for lower-powered phones.
-var projected := {}
-var last_pose := Transform3D()
-var last_span := 0.
-
-func _lanes():
-	var preview := pending>=0 and not (pending==0 and game.mode=="rescue")
-	var active := game.order_time>0 and pending<0
-	if not (show_lanes or preview or active):
-		return
-	if last_pose!=garden.camera.global_transform or last_span!=garden.camera.size:
-		last_pose = garden.camera.global_transform
-		last_span = garden.camera.size
-		projected.clear()
-	var focus := -1
-	for i in 4:
-		if pending>=0 and ui.get_local_mouse_position().distance_to(_exit_point(i))<39:
-			focus = i
-	var network := 1 if pending in [1,4] else (2 if pending==7 else 0)
-	var indices:Array = range(game.lanes.size()) if show_lanes or pending>=0 else game.rally_edges
-	for entry in indices:
-		var index := int(entry)
-		var edge:Dictionary = game.lanes[index]
-		var kind := int(edge.kind)
-		var turn:bool = edge.to!=edge.lane
-		if not show_lanes and pending>=0 and (kind!=network or turn or (focus>=0 and focus!=edge.lane)):
-			continue
-		if not projected.has(index):
-			var pts := PackedVector2Array()
-			for p in lane_geometry[index]:
-				pts.append(garden.screen(p,.89 if kind==1 else .10))
-			projected[index] = pts
-		var line:PackedVector2Array = projected[index]
-		if line.size()<2:
-			continue
-		var c:Color = [JADE,Color("fff3bc"),BLUE][kind]
-		if show_lanes:
-			overlay.draw_polyline(line,Color(c,.07),float(edge.width)*36.*garden.zoom,true)
-		var alpha := .64 if pending>=0 and focus<0 else .94
-		if pending<0 and not show_lanes:
-			alpha *= smoothstep(0.,.55,game.order_time)
-		if turn:
-			overlay.draw_circle(line[0],7,INK,true,-1,true)
-			overlay.draw_circle(line[0],4,c,true,-1,true)
-		if kind==1:
-			for j in range(1,line.size(),2):
-				overlay.draw_line(line[j-1],line[j],Color(INK,.48*alpha),5,true)
-				overlay.draw_line(line[j-1],line[j],Color(c,alpha),2,true)
-		else:
-			overlay.draw_polyline(line,Color(INK,alpha*.48),5,true)
-			overlay.draw_polyline(line,Color(c,alpha),2,true)
-		if show_lanes:
-			continue
-		var t := .5 if reduced else fposmod(clock*.64,1.)
-		var along := t*(line.size()-1)
-		var n := mini(floori(along),line.size()-2)
-		var at := line[n].lerp(line[n+1],along-n)
-		var d := line[n].direction_to(line[n+1])*6
-		var arrow := PackedVector2Array([at-d+d.orthogonal(),at,at-d-d.orthogonal()])
-		overlay.draw_polyline(arrow,Color(INK,alpha),6,true)
-		overlay.draw_polyline(arrow,Color(c,alpha),3,true)
 
 func _flag():
 	var point:Vector2 = garden.screen(game.rally,.05)
@@ -1359,4 +1272,4 @@ func _lesson() -> String:
 		"rescue": return "Outer exits lead to nectar"
 		"survive": return "Hold the entrances"
 		"boss": return "Swimmers can use the stream"
-	return "Tap a lane for a 6s rally"
+	return "Tap a path for a 6s rally"

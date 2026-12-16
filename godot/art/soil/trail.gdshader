@@ -23,11 +23,13 @@ void fragment() {
 	vec3 grain = texture(weather,fine).rgb;
 	vec3 details = texture(relief,fine).rgb;
 	vec3 dust = texture(albedo,fine).rgb;
-	float path = smoothstep(.06,.99,COLOR.g + .25*(large.b-.5)+.16*(pore.r-.45));
+	float wear = COLOR.g + .21*(large.b-.5)+.14*(pore.r-.45);
+	float path = smoothstep(.13,.97,wear);
+	float bank = smoothstep(.02,.34,wear)*(1.-smoothstep(.34,.83,wear));
 	float grit = mix(.22,.64,path)+.12*sand;
 	vec3 mineral = mix(dirt,dust,grit)-vec3(.698,.454,.283);
 	vec3 ground = clay + mineral*mix(1.28,.72,path)*mix(1.,.72,sand);
-	ground *= mix(.74,1.06,path) + .13*(large.r-.48);
+	ground *= mix(.77,1.0-.065*sand,path) + .13*(large.r-.48) - bank*(.13+.13*grain.g);
 	ground += vec3(.013,.03,.028)*path;
 	// Moss grows on the high crumbling shoulders. The mineral height field
 	// erodes its outline down to individual grains at close range.
@@ -42,7 +44,7 @@ void fragment() {
 	float ripple = sand*(1.-path*.83)*(1.-wet);
 	ground *= 1.+dune*.046*ripple;
 	vec2 bump = mix(normal_rough.xy-.5, transpose(spin)*(details.xy-.5), grit);
-	bump *= mix(1.29,.49,path)*(1.-.39*sand);
+	bump *= (mix(1.29,.49,path)+.35*bank)*(1.-.39*sand);
 	bump.y += dune*.073*ripple;
 	vec3 slope = vec3(bump.x,0.,bump.y);
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX*vec4(slope,0.)).xyz);

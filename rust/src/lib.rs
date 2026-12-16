@@ -115,8 +115,8 @@ pub struct Game {
     pub captive: V,
     pub order_time: f32,
     pub rally: V,
-    pub rally_lanes: [usize; 3],
-    pub rally_edges: Vec<usize>,
+    #[serde(skip)]
+    pub(crate) rally_lanes: [usize; 3],
     #[serde(skip)]
     pub lanes: Vec<lanes::Edge>,
     #[serde(skip)]
@@ -172,7 +172,6 @@ impl Game {
         let mut g = Game {
             lanes: lanes::build(&map, level, region, mode),
             rally_lanes: [0; 3],
-            rally_edges: Vec::new(),
             rally_until: 0.,
             map,
             level,
@@ -573,7 +572,6 @@ impl Game {
             self.order_time = (self.rally_until - self.elapsed).max(0.) as f32;
             if self.order_time <= 0.00001 {
                 self.order_time = 0.;
-                self.rally_edges.clear();
             }
         }
         let goal = LEVELS[self.level].2;

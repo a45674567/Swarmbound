@@ -1,6 +1,6 @@
 extends SceneTree
 
-# The road mesh, route indicator, vegetation clearance and picking ray must
+# The ground mesh, travel wear, vegetation clearance and picking ray must
 # agree when the board is rebuilt or the graphics level changes.
 const Garden = preload("res://garden.gd")
 var failed := false
@@ -23,12 +23,31 @@ func _initialize():
 			node.name = "Environment"
 		garden.add_child(node)
 	root.add_child(garden)
-	for level in [2,8,5,12,0]:
+	for level in [2,8,5,12,0,4,11]:
 		var game := Colony.new(level)
 		garden.light_mode = level % 2 == 0 and level != 2
 		garden.build(game,false)
 		check(not game.lanes.is_empty(),"Missing lane data")
 		check(garden._trail(Vector2(-2,-2)) == 0.,"Unexpected path beyond the hive")
+		var bed := 0.
+		var bank := 0.
+		var beds := 0
+		var banks := 0
+		# Compare the actual mesh across the whole interior, away from the
+		# sunken hive entrances and the transition to submerged soil.
+		var surface:PackedVector3Array = garden.terrain.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for v in surface:
+			var point := Vector2(v.x,v.z)
+			if v.x < 5. or v.x > 27. or v.z < 2. or v.z > 18. or game.water(point,1.):
+				continue
+			var wear:float = garden._trail(point)
+			if wear > .96:
+				bed += v.y
+				beds += 1
+			elif wear > .06 and wear < .25:
+				bank += v.y
+				banks += 1
+		check(beds > 0 and banks > 0 and bank/banks - bed/beds > .22,"Shallow or missing banks on %d"%level)
 		for lane in game.lanes:
 			if int(lane.kind) != 0:
 				continue
@@ -41,6 +60,10 @@ func _initialize():
 		if wet:
 			var p := Vector2(17.5,3.0) if level == 12 else Vector2(12.,2.)
 			check(game.water(p) and garden._height(p)<-.21,"Surface should cover submerged ground")
+			var crossing := Vector2(16,8) if level == 12 else Vector2(12.,3.3)
+			check(garden.landscape.channel(crossing) > .9,"Missing swim channel")
+			check(game.blocked(crossing,false) and not game.blocked(crossing,true),"Exclusive crossing")
+			check(garden.ground(garden.screen(crossing)).distance_to(crossing)<.02,"Water surface selection mismatch")
 			game.units[0].swimming = true
 			garden._water_motion()
 			check(garden.water_material.get_shader_parameter("count")==1,"Missing ripple")

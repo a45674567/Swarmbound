@@ -24,7 +24,6 @@ story N      Start an open mission. Rescue missions unlock new bugs.
 skirmish N   Fight on map N with all bugs. No campaign rewards.
 restart      Retry the current battle.
 map          Show the field. H home, E enemy hive, # rock, ~ water, * flower,
-             - ground lane, : crossing, o junction,
              + nectar, ? captive, ! rally, 1-8 your bugs, x enemy, Q Queen.
 help         Show commands. Type quit to leave.";
 
@@ -62,14 +61,6 @@ fn field(g: &Game) {
     }
     let mut mark =
         |p: Vec2, c| grid[(p.y.round() as usize).min(20)][(p.x.round() as usize).min(32)] = c;
-    for edge in g.lanes.iter().filter(|e| e.kind == 0) {
-        for &p in &edge.points {
-            mark(p, if edge.to == edge.lane { '-' } else { ':' });
-        }
-    }
-    for edge in g.lanes.iter().filter(|e| e.kind == 0 && e.lane != e.to) {
-        mark(edge.points[0], 'o');
-    }
     for &p in &g.map.plants {
         mark(p, '*');
     }
@@ -120,13 +111,7 @@ fn status(g: &Game) {
         LIMIT
     );
     if g.order_time > 0. {
-        println!(
-            "Rally {:.1}s | ground {} | air {} | swimmers {}",
-            g.order_time,
-            g.rally_lanes[0] + 1,
-            g.rally_lanes[1] + 1,
-            g.rally_lanes[2] + 1
-        );
+        println!("Rally {:.1}s", g.order_time);
     }
     if g.result == 0 {
         for (i, bug) in BUGS.iter().enumerate().filter(|(i, _)| g.unlocked(*i)) {

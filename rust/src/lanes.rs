@@ -45,11 +45,13 @@ const BANK: Profile = [
     [11.75, 12., 12.25, 11., 12., 11.5, 12.],
     [14., 13.5, 13.5, 13., 13.5, 13.5, 16.],
 ];
+// Stay in open water through both narrow inlets. The two middle
+// approaches share the dry bank until a junction leads to a swim.
 const WATER: Profile = [
-    [4., 3., 3.5, 3., 4., 3.5, 3.],
-    [7., 7.5, 8., 9., 10., 8.5, 9.5],
-    [11.75, 12., 12.25, 11., 12., 11.5, 12.],
-    [16., 17., 17.5, 17., 17., 17.5, 17.],
+    [3.8, 2.16, 3.3, 3.1, 2.13, 3.15, 3.8],
+    BANK[1],
+    BANK[2],
+    [16.6, 17.1, 17.94, 17.1, 16.7, 17.94, 17.78],
 ];
 // Both dry valley maps funnel ground traffic around the south end of
 // the central ridge. Leave two approaches to the Queen at (26, 10).
@@ -61,8 +63,9 @@ const VALLEY: Profile = [
 ];
 const CHANNEL: Profile = [
     [6., 6., 4., 5., 4.5, 5., 4.],
-    [9., 10., 8., 8., 9., 8., 7.5],
-    [12.5, 13.5, 15.5, 14., 12., 10.5, 10.],
+    // Cross above the rock teeth and rejoin the Queen's approach.
+    [9., 10., 8., 8., 9., 9.5, 10.],
+    [12.5, 13.5, 15.5, 14., 12., 11., 12.],
     [16., 17., 17., 17., 16., 12.5, 12.],
 ];
 const AIR: Profile = [
@@ -174,8 +177,12 @@ pub fn build(map: &Map, level: usize, region: &str, mode: &str) -> Vec<Edge> {
         for stage in 0..STAGES {
             for (lane, from) in paths.iter().enumerate() {
                 for (to, dest) in paths.iter().enumerate() {
+                    // Extra launches into open water between the bank junctions.
+                    let launch =
+                        layout == Water && matches!((stage, lane.min(to)), (3, 0) | (1, 2));
                     if lane != to
-                        && (lane.abs_diff(to) != 1 || !links[lane.min(to)].contains(&stage))
+                        && (lane.abs_diff(to) != 1
+                            || !(launch || links[lane.min(to)].contains(&stage)))
                     {
                         continue;
                     }
@@ -201,7 +208,12 @@ pub fn build(map: &Map, level: usize, region: &str, mode: &str) -> Vec<Edge> {
                     } else {
                         curve(a, b, c, d)
                     };
-                    let width = if lane != to || layout == Valley && (2..=5).contains(&stage) {
+                    // Single file through the pond necks keeps both formation slots
+                    // in the water instead of repeatedly beaching and re-entering.
+                    let width = if lane != to
+                        || layout == Valley && (2..=5).contains(&stage)
+                        || layout == Water && matches!(lane, 0 | 3)
+                    {
                         1.2
                     } else if kind == 1 {
                         2.4

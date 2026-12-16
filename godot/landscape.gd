@@ -7,6 +7,7 @@ const HEIGHT := 129
 const STEP := .25
 const START := Vector2(-6.,-6.)
 var wear := PackedFloat32Array()
+var channels := PackedFloat32Array()
 var sand := false
 var rock_color := Color("94735d")
 var moss := Color("788039")
@@ -25,19 +26,27 @@ func _init(game:Colony, light:bool):
 	for channel in ["albedo","relief","weather"]:
 		maps[channel] = load("res://art/soil/%s%d.webp" % [channel,1024 if light else 2048])
 	wear.resize(WIDTH*HEIGHT)
+	if game.region == "pond" or game.mode == "boss":
+		channels.resize(WIDTH*HEIGHT)
 	for lane in game.lanes:
-		if int(lane.kind) != 0:
+		var swim := int(lane.kind) == 2
+		if int(lane.kind) == 1 or (swim and channels.is_empty()):
 			continue
+		# Keep narrow parallel beds distinct where the valley closes in.
+		var radius := clampf(lane.width*.5,.62 if lane.lane == lane.to else .76,1.19)
 		var last := Vector2.INF
 		for point in lane.points:
 			var p := Vector2(point[0],point[1])
 			if not last.is_finite() or last.distance_squared_to(p) >= .016:
 				if last.is_finite():
-					_sweep(last,p,clampf(lane.width*.5,.52,1.7))
+					if not swim:
+						_sweep(wear,last,p,radius)
+					elif game.water(p,1.):
+						_sweep(channels,last,p,.94)
 				last = p
 
-func _sweep(a:Vector2,b:Vector2,radius:float):
-	var margin := Vector2.ONE*(radius*1.39)
+func _sweep(field:PackedFloat32Array,a:Vector2,b:Vector2,radius:float):
+	var margin := Vector2.ONE*(radius*1.47)
 	var lo := Vector2i(((a.min(b)-margin-START)/STEP).floor())
 	var hi := Vector2i(((a.max(b)+margin-START)/STEP).ceil())
 	for j in range(maxi(0,lo.y),mini(hi.y+1,HEIGHT)):
@@ -45,16 +54,22 @@ func _sweep(a:Vector2,b:Vector2,radius:float):
 			var p := START+Vector2(i,j)*STEP
 			var d := p.distance_to(Geometry2D.get_closest_point_to_segment(p,a,b))/radius
 			var n := i+j*WIDTH
-			wear[n] = maxf(wear[n],1.-smoothstep(.27,1.39,d))
+			field[n] = maxf(field[n],1.-smoothstep(.36,1.47,d))
 
 func trail(p:Vector2) -> float:
+	return _sample(wear,p)
+
+func channel(p:Vector2) -> float:
+	return 0. if channels.is_empty() else _sample(channels,p)
+
+func _sample(field:PackedFloat32Array,p:Vector2) -> float:
 	var uv := (p-START)/STEP
 	var node := Vector2i(uv.floor())
 	if node.x < 0 or node.y < 0 or node.x >= WIDTH-1 or node.y >= HEIGHT-1:
 		return 0.
 	var n := node.x+node.y*WIDTH
-	var lo := lerpf(wear[n],wear[n+1],uv.x-node.x)
-	var hi := lerpf(wear[n+WIDTH],wear[n+WIDTH+1],uv.x-node.x)
+	var lo := lerpf(field[n],field[n+1],uv.x-node.x)
+	var hi := lerpf(field[n+WIDTH],field[n+WIDTH+1],uv.x-node.x)
 	return lerpf(lo,hi,uv.y-node.y)
 
 func material(shader:Shader) -> ShaderMaterial:
