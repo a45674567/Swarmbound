@@ -11,7 +11,7 @@ const BUGS = [
 	["Wild Bee", 4, 12, 25, 1.44, 6, 10, "Flies over rocks and attacks from a distance."],
 	["Rhino", 5, 16, 68, .78, 11, 20, "Heavy armour and a devastating hive charge."],
 	["Ladybird", 3, 10, 45, 1.08, 8, 0, "Stays near the entrances to defend the hive."],
-	["Water Beetle", 3, 11, 34, 1.28, 7, 10, "Takes water shortcuts. Tap the water to rally."],
+	["Water Beetle", 3, 11, 34, 1.28, 7, 10, "Walks on land and swims across ponds to cut corners."],
 ]
 const LEVELS = [
 	# name, objective, region, goal, unlock count, initial nectar, enemy interval
@@ -47,6 +47,7 @@ var elapsed := 0.0
 var result := 0
 var cooldown := [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
 var plants:Array[Vector2] = []
+var ponds:Array[Vector4] = [] # centre and radii from the navigation map
 var stones:Array[Vector3] = [] # x, z, radius
 var drops:Array[Dictionary] = []
 var units:Array[Dictionary] = []
@@ -133,6 +134,8 @@ func _init(index:int, free_play := false, strength := 1.0):
 	captive = _point(initial.game.captive)
 	for v in initial.plants:
 		plants.append(_point(v))
+	for v in initial.ponds:
+		ponds.append(Vector4(v[0],v[1],v[2],v[3]))
 	for v in initial.stones:
 		stones.append(Vector3(v[0],v[1],v[2]))
 	_apply(initial.game)
@@ -222,12 +225,12 @@ func blocked(p:Vector2,swimmer:bool) -> bool:
 
 # Local presentation queries avoid round trips when tessellating the terrain.
 func shore(p:Vector2) -> float:
-	if mode == "boss":
-		return maxf(absf(p.x-17.4-sin(p.y*.73)*.83)-2.2,p.y-10.45)
-	if region == "pond":
-		var edge := minf(p.y-4.0-sin(p.x*.55)*1.5,16+cos(p.x*.52)*1.6-p.y)
-		return maxf(edge,maxf(4-p.x,p.x-28))
-	return 100.0
+	var distance := 100.
+	for pond in ponds:
+		var delta := p-Vector2(pond.x,pond.y)
+		var d := (delta/Vector2(pond.z,pond.w)).length()-1.
+		distance = minf(distance,d*minf(pond.z,pond.w)+.13*sin(delta.x*1.44+delta.y*.8))
+	return distance
 
 func water(p:Vector2, margin := 0.0) -> bool:
 	return shore(p) < margin

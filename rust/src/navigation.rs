@@ -1,4 +1,4 @@
-//! Half-unit navigation grid shared by ground movement and route previews.
+//! Half-unit navigation grid shared by ground movement and foraging.
 use super::*;
 
 pub(crate) const RADII: [f32; 8] = [0.27, 0.32, 0.39, 0.32, 0.35, 0.49, 0.39, 0.37];
@@ -15,8 +15,8 @@ const SWIM: u8 = 2;
 pub struct Map {
     pub plants: Vec<V>,
     pub stones: Vec<[f32; 3]>,
-    pond: bool,
-    channel: bool,
+    // Centre and radii, shared with the terrain renderer.
+    pub ponds: Vec<[f32; 4]>,
     blocked_cells: Vec<u8>,
 }
 
@@ -92,7 +92,7 @@ impl Map {
                     V::new(17.4, 12.4),
                     V::new(21.8, 11.5),
                     V::new(14.1, 2.1),
-                    V::new(22.8, 18.9),
+                    V::new(9.2, 17.9),
                 ],
                 vec![
                     [7.0, 10.0, 1.0],
@@ -102,7 +102,7 @@ impl Map {
                     [22.0, 7.0, 0.77],
                     [24.0, 10.0, 0.7],
                     [26.0, 13.7, 0.86],
-                    [23.0, 15.2, 0.72],
+                    [23.0, 18.96, 0.72],
                     [15.0, 14.8, 0.9],
                 ],
             ),
@@ -151,8 +151,17 @@ impl Map {
         let mut map = Self {
             plants,
             stones,
-            pond: region == "pond",
-            channel: mode == "boss",
+            ponds: if mode == "boss" {
+                vec![[17.35, 5.9, 2.85, 3.85]]
+            } else if region == "pond" {
+                vec![
+                    [14., 3.25, 3.64, 2.06],
+                    [8.35, 16.65, 3.3, 2.12],
+                    [22.85, 16.48, 2.35, 2.02],
+                ]
+            } else {
+                Vec::new()
+            },
             blocked_cells: vec![LAND | SWIM; CELLS],
         };
         for y in 4..=36 {
@@ -172,15 +181,13 @@ impl Map {
     }
 
     pub fn shore(&self, p: V) -> f32 {
-        if self.channel {
-            ((p.x - 17.4 - V::from_angle(p.y * 0.73).y * 0.83).abs() - 2.2).max(p.y - 10.45)
-        } else if self.pond {
-            let top = p.y - 4. - V::from_angle(p.x * 0.55).y * 1.5;
-            let bottom = 16. + V::from_angle(p.x * 0.52).x * 1.6 - p.y;
-            top.min(bottom).max(4. - p.x).max(p.x - 28.)
-        } else {
-            100.
+        let mut distance: f32 = 100.;
+        for &[x, y, rx, ry] in &self.ponds {
+            let delta = p - V::new(x, y);
+            let d = (delta / V::new(rx, ry)).length() - 1.;
+            distance = distance.min(d * rx.min(ry) + 0.13 * (delta.x * 1.44 + delta.y * 0.8).sin());
         }
+        distance
     }
 
     pub fn water(&self, p: V) -> bool {
@@ -442,9 +449,9 @@ mod tests {
             (2, "meadow", "attack", 430434338),
             (4, "sand", "rescue", 1243991695),
             (5, "grove", "attack", 1660862351),
-            (8, "pond", "survive", 906561084),
+            (8, "pond", "survive", 1202085925),
             (11, "sand", "rescue", 1593574224),
-            (12, "sand", "boss", 663031080),
+            (12, "sand", "boss", 954158247),
         ] {
             let map = Map::new(level, region, mode);
             let mut hash = 1_u64;

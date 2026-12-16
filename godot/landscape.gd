@@ -26,7 +26,7 @@ func _init(game:Colony, light:bool):
 	for channel in ["albedo","relief","weather"]:
 		maps[channel] = load("res://art/soil/%s%d.webp" % [channel,1024 if light else 2048])
 	wear.resize(WIDTH*HEIGHT)
-	if game.region == "pond" or game.mode == "boss":
+	if not game.ponds.is_empty():
 		channels.resize(WIDTH*HEIGHT)
 	for lane in game.lanes:
 		var swim := int(lane.kind) == 2

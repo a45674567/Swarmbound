@@ -841,7 +841,7 @@ func _result():
 			"survive":"Cover every entrance. Heal the hive with 5 dew.",
 			"rescue":"Try a middle exit for a direct route to your friend.",
 			"attack":"Send a group down one lane to break through.",
-			"boss":"Take the lower path around the Queen’s stream."}
+			"boss":"Take the lower path around the Queen’s pond."}
 		_label(hints[game.mode],315,443,650,48,20,IVORY,true)
 	else:
 		_label(GARDENS[REGIONS.find(game.region)],315,443,650,48,22,GOLD)
@@ -1271,5 +1271,5 @@ func _lesson() -> String:
 		"gather": return "Choose an Ant to gather"
 		"rescue": return "Outer exits lead to nectar"
 		"survive": return "Hold the entrances"
-		"boss": return "Swimmers can use the stream"
+		"boss": return "Water Beetles can cross the pond"
 	return "Tap a path for a 6s rally"

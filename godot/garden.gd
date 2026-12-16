@@ -197,7 +197,7 @@ func _height(p:Vector2) -> float:
 	var lip := smoothstep(0.,.14,wear)*(1.-smoothstep(.14,.52,wear))
 	base = lerpf(base+.16,base*.23-.17,tread) + lip*(.088+base*.04)
 	# Keep the shader's wet line and the simulation's bank coincident.
-	if game.region == "pond" or game.mode == "boss":
+	if not game.ponds.is_empty():
 		var shore:float = game.shore(p)
 		if shore <= 0.:
 			# Scour the bed in open channels without moving the waterline.
@@ -311,43 +311,38 @@ func _lily(p:Vector2,s:float):
 	_plant("Lotus",Vector3(p.x,-.156,p.y),s,Color.WHITE,.012)
 
 func _pond():
-	if game.mode == "boss":
-		for j in 14:
-			var z := .7+j*.66
-			var bank := Vector2(17.4+sin(z*.73)*.83+(-2.3 if j%2 else 2.3),z)
-			if landscape.channel(bank) > .25:
-				continue
-			_rock(bank+Vector2(.0,.38),Vector3(.43,.24,.39))
-			_grass(bank,.63,j%3 == 0)
-		_lily(Vector2(17.6,2.4),.65)
-	for j in (0 if game.mode == "boss" else 32):
-		var x := rng.randf_range(4.2,27.8)
-		var p := Vector2(x,4.1+sin(x*.55)*1.5 if j%2 else 15.9+cos(x*.52)*1.6)
-		if landscape.channel(p) > .25:
-			continue
-		_rock(p+Vector2(.44,0.),Vector3(.4,.24,.41))
-		_grass(p,.79,j%3 == 0)
 	water_material = landscape.material(preload("res://art/soil/shallows.gdshader"))
 	var surface:MeshInstance3D = _surface(terrain,water_material)
 	surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Stagger the ends of the mathematical shoreline with clusters of river rock.
-	var ends := [Vector2(15.6,10.33),Vector2(19.23,10.48)] if game.mode == "boss" else [Vector2(4.,3.),Vector2(28.,2.65),Vector2(4.,17.7),Vector2(28.,16.65)]
-	for p in ends:
-		for i in 5:
-			var pos:Vector2 = p+Vector2(rng.randf_range(-.33,.33),rng.randf_range(-1.,1.))
-			if landscape.channel(pos) > .24:
+	for pond in game.ponds:
+		var centre := Vector2(pond.x,pond.y)
+		var radii := Vector2(pond.z,pond.w)
+		# Keep the shallow entry and exit free of stones and tall plants.
+		for j in 23:
+			var ray := Vector2.from_angle((j+rng.randf_range(-.32,.32))*TAU/23.)
+			var p := centre+ray*radii*rng.randf_range(.99,1.13)
+			if landscape.channel(p)>.18 or _trail(p)>.42:
 				continue
-			_rock(pos,Vector3(.52,.41,.55)*rng.randf_range(.23,1.))
-		if landscape.channel(p)<.24:
-			_grass(p,.72)
-	for i in (15 if game.mode == "boss" else 68):
-		var p := Vector2(rng.randf_range(4.6,27.4),rng.randf_range(0,20))
-		if game.water(p,-.7) and landscape.channel(p)<.12 and (game.plants.is_empty() or game._nearest(p,game.plants).distance_to(p)>1.4):
-			var mid := Vector3(p.x,-.145,p.y)
-			var size := rng.randf_range(.6,1.13)
-			_pad(p,size)
-			if i%5 == 1:
-				_ball("grit",mid+UP*.09,Vector3.ONE*.084,Color("a4f8e1"))
+			_rock(p,Vector3(.4,.25,.35)*rng.randf_range(.42,1.1))
+			if j%3 == 0:
+				_grass(p+ray*.18,rng.randf_range(.58,.96),j%2==0)
+		# A few small groups of pads hug the quiet side of each pool.
+		var pads:Array[Vector2] = []
+		for j in 46:
+			var p := centre+Vector2.from_angle(rng.randf()*TAU)*radii*rng.randf_range(.31,.84)
+			if not game.water(p,-.42) or landscape.channel(p)>.21:
+				continue
+			if not game.plants.is_empty() and game._nearest(p,game.plants).distance_to(p)<1.06:
+				continue
+			if not pads.is_empty() and game._nearest(p,pads).distance_to(p)<.88:
+				continue
+			pads.append(p)
+			if pads.size()==1 and (game.mode=="boss" or game.plants.is_empty()):
+				_lily(p,.67)
+			else:
+				_pad(p,rng.randf_range(.46,.81))
+			if pads.size() >= 6:
+				break
 
 func _water_motion():
 	var swimmers := PackedVector2Array()
@@ -557,7 +552,7 @@ func build(colony:Colony, animate:bool):
 			var at := p+Vector2.from_angle(rng.randf_range(0,TAU))*rng.randf_range(.03,.45)
 			var size := rng.randf_range(.23,.88) if j else rng.randf_range(.7,1.26)
 			_rock(at,Vector3(.14,.085,.11)*size)
-	if game.region == "pond" or game.mode == "boss":
+	if not game.ponds.is_empty():
 		_pond()
 	flora.build(scene)
 	for key in batches:

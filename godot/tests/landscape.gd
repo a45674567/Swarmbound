@@ -58,9 +58,13 @@ func _initialize():
 		var wet:bool = level in [8,12]
 		check((garden.water_material != null) == wet,"Unexpected water state")
 		if wet:
+			check(game.ponds.size()==(1 if level==12 else 3),"Distinct side ponds")
+			for pond in game.ponds:
+				var centre := Vector2(pond.x,pond.y)
+				check(game.water(centre) and not game.water(centre+Vector2(pond.z+.6,0)) and not game.water(centre-Vector2(pond.z+.6,0)),"Dry land on both sides")
 			var p := Vector2(17.5,3.0) if level == 12 else Vector2(12.,2.)
 			check(game.water(p) and garden._height(p)<-.21,"Surface should cover submerged ground")
-			var crossing := Vector2(16,8) if level == 12 else Vector2(12.,3.3)
+			var crossing := Vector2(16,8) if level == 12 else Vector2(12.,3.78)
 			check(garden.landscape.channel(crossing) > .9,"Missing swim channel")
 			check(game.blocked(crossing,false) and not game.blocked(crossing,true),"Exclusive crossing")
 			check(garden.ground(garden.screen(crossing)).distance_to(crossing)<.02,"Water surface selection mismatch")

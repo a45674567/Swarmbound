@@ -10,7 +10,7 @@ impl Session {
     fn dispatch(&mut self, op: i32, a: f64, b: f64, c: f64) -> String {
         if op == 0 {
             let g = self.0.insert(Game::new(a as usize, b != 0., c as f32));
-            return json!({"game":g,"lanes":g.lanes,"plants":g.map.plants,"stones":g.map.stones})
+            return json!({"game":g,"lanes":g.lanes,"plants":g.map.plants,"stones":g.map.stones,"ponds":g.map.ponds})
                 .to_string();
         }
         let g = self

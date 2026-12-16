@@ -40,18 +40,18 @@ const GROVE: Profile = [
     [16., 16.5, 15., 13.5, 16., 17.5, 16.5],
 ];
 const BANK: Profile = [
-    [6.5, 5., 6., 6.5, 4.5, 5.5, 6.5],
+    [4.6, 4., 6.45, 6.45, 4.5, 4.1, 4.6],
     [8.5, 8., 8., 9., 10., 8.5, 9.5],
     [11.75, 12., 12.25, 11., 12., 11.5, 12.],
-    [14., 13.5, 13.5, 13., 13.5, 13.5, 16.],
+    [14.8, 13.10, 14.4, 13., 14.45, 13.5, 15.45],
 ];
-// Stay in open water through both narrow inlets. The two middle
-// approaches share the dry bank until a junction leads to a swim.
+// Only the vertices inside each pond differ. Beetles walk along
+// the same dry approaches and rejoin at the first node past the pool.
 const WATER: Profile = [
-    [3.8, 2.16, 3.3, 3.1, 2.13, 3.15, 3.8],
+    [4.6, 4., 3.78, 3.82, 4.5, 4.1, 4.6],
     BANK[1],
     BANK[2],
-    [16.6, 17.1, 17.94, 17.1, 16.7, 17.94, 17.78],
+    [14.8, 15.82, 14.4, 13., 14.45, 15.9, 15.45],
 ];
 // Both dry valley maps funnel ground traffic around the south end of
 // the central ridge. Leave two approaches to the Queen at (26, 10).
@@ -105,13 +105,14 @@ fn route(layout: Layout, lane: usize) -> [V; STAGES + 1] {
     path[0] = HOMES[lane];
     path[STAGES] = FOES[lane];
     let mut xs = [5., 8., 12., 16., 20., 23., 26.];
+    if matches!(layout, Bank | Water) && lane == 3 {
+        xs[0] = 4.;
+    }
     if layout == Valley {
         xs[1] = [10., 8., 8., 8.][lane];
         xs[2] = [11., 10.75, 12., 12.][lane];
         xs[4] = [21.5, 21.75, 21.75, 21.5][lane];
         xs[5] = [23., 24., 24.5, 24.25][lane];
-    } else if layout == Bank && lane == 3 {
-        xs[0] = 3.5;
     }
     for (i, x) in xs.into_iter().enumerate() {
         path[i + 1] = V::new(x, profile[lane][i]);
@@ -191,7 +192,9 @@ pub fn build(map: &Map, level: usize, region: &str, mode: &str) -> Vec<Edge> {
                     let c = dest[stage + 1];
                     let d = dest[(stage + 2).min(STAGES)];
                     // Extra bends skirt the tall entrance boulders and the last pond inlet.
-                    let bend = if layout == Bank && lane == 3 && stage == 7 {
+                    let bend = if layout == Bank && lane == 3 && stage == 6 {
+                        Some(V::new(24.92, 14.48))
+                    } else if matches!(layout, Bank | Water) && lane == 3 && stage == 7 {
                         Some(V::new(28.5, 14.))
                     } else if stage == 1 && lane + to == 1 && layout == Dell {
                         Some(V::new(5.25, 6.0))
@@ -208,11 +211,11 @@ pub fn build(map: &Map, level: usize, region: &str, mode: &str) -> Vec<Edge> {
                     } else {
                         curve(a, b, c, d)
                     };
-                    // Single file through the pond necks keeps both formation slots
-                    // in the water instead of repeatedly beaching and re-entering.
+                    // Single file for the short pond crossings.
                     let width = if lane != to
                         || layout == Valley && (2..=5).contains(&stage)
-                        || layout == Water && matches!(lane, 0 | 3)
+                        || layout == Water
+                            && matches!((lane, stage), (0, 2..=4) | (3, 1..=2 | 5..=6))
                     {
                         1.2
                     } else if kind == 1 {
@@ -323,6 +326,35 @@ mod tests {
                 assert_eq!(nodes, FOES);
                 assert_eq!(reached, [0b1111; 4]);
             }
+        }
+    }
+
+    #[test]
+    fn side_ponds_are_shortcuts_between_shared_land_nodes() {
+        let (map, edges) = network(8);
+        for (lane, start, end) in [(0, 2, 4), (3, 1, 2), (3, 5, 6)] {
+            let path = |kind| {
+                edges
+                    .iter()
+                    .filter(|e| {
+                        e.kind == kind
+                            && e.lane == lane
+                            && e.to == lane
+                            && (start..=end).contains(&e.stage)
+                    })
+                    .flat_map(|e| e.points.iter().copied())
+                    .collect::<Vec<_>>()
+            };
+            let land = path(0);
+            let swim = path(2);
+            assert_eq!(land.first(), swim.first());
+            assert_eq!(land.last(), swim.last());
+            assert!(land.iter().all(|&p| !map.water(p)));
+            let length = |points: &[V]| points.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
+            assert!(length(&swim) < length(&land));
+            let submerged: Vec<_> = swim.iter().filter(|&&p| map.water(p)).collect();
+            let width = submerged.last().unwrap().x - submerged.first().unwrap().x;
+            assert!((3.0..8.0).contains(&width));
         }
     }
 
