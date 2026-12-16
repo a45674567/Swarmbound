@@ -96,6 +96,9 @@ func _reset(name_of_view:String):
 	right_drag = false
 	buttons.clear()
 	actions.clear()
+	specimen = null
+	portraits.clear()
+	stats.clear()
 	for node in ui.get_children():
 		ui.remove_child(node)
 		node.queue_free()
@@ -110,6 +113,7 @@ func _image(tex:Texture2D):
 
 func _canvas():
 	overlay = Control.new()
+	overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_rect(overlay,0,0,1280,720)
 	overlay.draw.connect(_paint)
 
@@ -147,20 +151,21 @@ func _btn(words:String,x:int,y:int,w:int,h:int,action:Callable,kind := "",fs := 
 	for state in ["normal","hover","pressed","focus","disabled"]:
 		var style:StyleBox
 		var active:bool = state in ["hover","focus","pressed"]
-		if kind == "leaf":
+		if kind=="leaf" or (kind=="go" and w>h):
 			var shape := StyleBoxTexture.new()
 			shape.texture = preload("res://art/leaf.svg")
 			shape.modulate_color = Color(1.24,1.15,.92) if active else Color.WHITE
 			style = shape
+		elif kind in ["done","lock","go"]:
+			style = _box(Color("317760") if kind=="done" else (Color("577a1c") if kind=="go" else Color("4a270ff2")),GOLD,h/2,3)
 		else:
-			var bg := Color("361e0fd4") if view == "play" else Color("4a270ff2")
-			if kind == "go":
-				bg = Color("577a1c")
-			if kind == "done":
-				bg = Color("317760")
-			if active:
-				bg = bg.lightened(.16)
-			style = _box(bg,Color("fff5af") if active else Color("cd9340"),h/2 if kind in ["done","go","lock"] else 15,3 if h > 48 else 2)
+			var wood := StyleBoxTexture.new()
+			wood.texture = preload("res://art/button.svg")
+			wood.texture_margin_left = 28
+			wood.texture_margin_right = 28
+			wood.set_content_margin_all(0)
+			wood.modulate_color = Color(1.43,1.32,1.13) if active else Color.WHITE
+			style = wood
 		b.add_theme_stylebox_override(state,StyleBoxEmpty.new() if state == "focus" else style)
 		b.add_theme_color_override("font_"+state+"_color",GOLD if active else IVORY)
 	b.add_theme_color_override("font_color",IVORY)
@@ -181,7 +186,11 @@ func _panel(title:String,w := 550,h := 540):
 	dark.color = Color("160b04a0")
 	_rect(dark,0,0,1280,720)
 	var panel := Panel.new()
-	panel.add_theme_stylebox_override("panel",_box(Color("40200ef7"),Color("e1a449"),32,5))
+	var frame := StyleBoxTexture.new()
+	frame.texture = preload("res://art/wood.png")
+	frame.set_content_margin_all(0)
+	panel.add_theme_stylebox_override("panel",frame)
+	panel.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_rect(panel,640-w*.5,360-h*.5,w,h)
 	_label(title,70,378-h/2,1140,68,44,GOLD)
 
@@ -342,19 +351,63 @@ func _full():
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
+var specimen:Control
+var species_name:Label
+var role:Label
+var stats:Array[Label] = []
+var portraits:Array[Button] = []
+
+func _show_bug(k:int):
+	specimen.k = k
+	specimen.angle = -.57
+	specimen.idle = 0.
+	for i in portraits.size():
+		portraits[i].selected = i==k
+		portraits[i].queue_redraw()
+	var data:Array = Colony.BUGS[k]
+	species_name.text = data[0]
+	role.text = data[7]
+	for i in stats.size():
+		var value = data[[1,2,3,5,6,4][i]]
+		stats[i].text = str(value)+[""," s","","","%",""][i]
+
 func _guide(in_game := false):
 	_reset("help" if in_game else "guide")
 	if not in_game:
 		_image(preload("res://art/title.webp"))
-	_panel("Field Guide",904,660)
+	_panel("Field Guide",1060,682)
 	for i in Colony.BUGS.size():
-		var data:Array = Colony.BUGS[i]
-		_label("%d   %s"%[i+1,data[0]],203,116+i*42,229,42,23,GOLD)
-		_label(data[7],435,116+i*42,626,42,20,IVORY,true)
-	var help_text := "Tap a bug, then an exit arrow. Keys 1–8 hatch instantly. Tap the field to rally.\nHold the right mouse button and drag to inspect. Press C to follow an ant.\nSpend 5 blue drops with H to heal your hive and swarm. Space pauses."
+		var badge := MEDAL.new()
+		_rect(badge,241+103*i,102,78,78)
+		badge.k = i
+		badge.gallery = true
+		badge.tooltip_text = Colony.BUGS[i][0]
+		badge.mouse_filter = Control.MOUSE_FILTER_STOP
+		badge.pressed.connect(_show_bug.bind(i))
+		portraits.append(badge)
+	specimen = preload("res://specimen.gd").new()
+	specimen.animate = not reduced
+	specimen.size = Vector2(403,300)
+	ui.add_child(specimen)
+	specimen.position = Vector2(196,181)
+	specimen.mouse_filter = Control.MOUSE_FILTER_STOP
+	_label("Drag to turn",203,474,389,28,19,GOLD)
+	species_name = _label("",591,193,475,54,42,GOLD)
+	role = _label("",601,250,455,69,21,IVORY,true)
+	role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for i in 6:
+		var x := 606+i%3*151
+		var y := 328+i/3*82
+		var cell := Panel.new()
+		cell.add_theme_stylebox_override("panel",_box(Color("28100283"),Color("b375344f"),12,1))
+		_rect(cell,x,y,139,72)
+		_label(["Nectar","Cooldown","Health","Attack","Hive damage","Speed"][i],x,y+4,139,28,18,GOLD)
+		stats.append(_label("",x,y+30,139,37,26))
+	_show_bug(0)
+	var help_text := "Tap a bug, then an exit arrow. Keys 1–8 hatch instantly. Tap the field to rally.\nRight-drag to inspect. C follows a bug. H spends 5 blue drops to heal. Space pauses."
 	if OS.has_feature("android"):
-		help_text = "Tap a portrait and an exit arrow, or tap the portrait twice. Tap ground to rally.\nTap View to follow a bug. Tap Heal to spend 5 blue drops on recovery.\nUse Menu or Android Back to pause. Tap 1x to speed up time."
-	_label(help_text,199,459,882,118,20,IVORY,true)
+		help_text = "Tap a portrait and an exit arrow, or tap the portrait twice. Tap ground to rally.\nView follows a bug. Heal costs 5 blue drops. Use Menu or Android Back to pause."
+	_label(help_text,152,511,976,73,20,IVORY,true)
 	_btn("Back",524,597,232,57,_play if in_game else _home,"go")
 
 func _start(index:int, free := false):
@@ -550,11 +603,17 @@ func _process(dt:float):
 		f.age += dt*speed
 	effects = effects.filter(func(f): return f.age < (2.1 if f.kind == "speech" else .94))
 	for b in actions:
+		b.selected = pending == b.k
 		b.wait = ceili(game.cooldown[b.k])
 		b.ready_now = b.wait == 0 and game.nectar >= b.cost and not (b.k == 1 and game.plants.is_empty())
 		b.queue_redraw()
 
 func _input(e:InputEvent):
+	if view in ["guide","help"] and e is InputEventKey and e.pressed and e.keycode in [KEY_LEFT,KEY_RIGHT]:
+		specimen.angle += .24 if e.keycode==KEY_RIGHT else -.24
+		specimen.idle = 0.
+		get_viewport().set_input_as_handled()
+		return
 	if view == "play" and garden.intro > 0 and e is InputEventMouseButton and e.pressed:
 		garden.reset_camera()
 		get_viewport().set_input_as_handled()
@@ -594,6 +653,9 @@ func _unhandled_input(e:InputEvent):
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE:
 			_back()
+		elif view in ["guide","help"]:
+			if e.keycode>=KEY_1 and e.keycode<=KEY_8:
+				_show_bug(e.keycode-KEY_1)
 		elif view == "play":
 			if e.keycode >= KEY_1 and e.keycode <= KEY_8:
 				_hatch(e.keycode-KEY_1)
@@ -788,7 +850,10 @@ func _paint():
 		hint = "Choose an arrow to hatch your "+Colony.BUGS[pending][0]+"."
 		if pending == 0 and game.mode == "rescue":
 			hint = "Gold trails lead to nectar. Blue trails lead to your friend." if not game._nearest_drop(Colony.HOMES[0]).is_empty() else "All free ants now head for your friend."
-	_txt(hint,Vector2(640,626 if game.mode == "rescue" else 578),23)
+	if hint:
+		var width := FONT.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+42.
+		overlay.draw_style_box(_box(Color("2e1609d9"),Color("eab35bb8"),19,2),Rect2(640-width*.5,598,width,41))
+		_txt(hint,Vector2(640,617),22)
 
 func _exit_point(i:int) -> Vector2:
 	return garden.screen(Colony.HOMES[i]+Vector2(1.54,0))
@@ -816,11 +881,7 @@ func _resources():
 	_txt(str(game.nectar),Vector2(67,31),23)
 	_spark(Vector2(111,32),7,BLUE)
 	_txt(str(game.dew),Vector2(140,31),23,BLUE)
-	for s in [-1,1]:
-		overlay.draw_line(Vector2(182,31),Vector2(182+s*8,19),IVORY,2,true)
-	overlay.draw_circle(Vector2(182,32),9,Color("6ed1cc"),true,-1,true)
-	for s in [-1,1]:
-		overlay.draw_circle(Vector2(182+s*4,32),2,BROWN)
+	MEDAL.portrait(overlay,0,Vector2(181,31),14)
 	_txt("%d/20"%game.population(),Vector2(225,31),22)
 
 func _health(value:int,x:int,color:Color):
@@ -836,7 +897,7 @@ func _goal():
 	var subtitle := ""
 	match game.mode:
 		"gather":
-			title = "Reach %d nectar points!"%game.info[3]
+			title = "Nectar    %d / %d"%[game.nectar,game.info[3]]
 			subtitle = "Each drop is worth 3 points."
 		"rescue":
 			title = "Rescue the %s!"%Colony.BUGS[game.info[3]][0]
@@ -846,7 +907,14 @@ func _goal():
 				title = "Defeat the Queen and her hive!"
 		"survive":
 			title = "Survive for %d minutes!"%(game.info[3]/60)
-	_txt(title,Vector2(640,29),28)
+	var h := 48 if not subtitle else 80
+	if game.mode in ["rescue","survive"]:
+		h += 34
+	var width := maxf(268.,FONT.get_string_size(title,HORIZONTAL_ALIGNMENT_LEFT,-1,27).x+64.)
+	if subtitle:
+		width = maxf(width,FONT.get_string_size(subtitle,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+52.)
+	overlay.draw_style_box(_box(Color("2b1306d5"),Color("d99a4b"),22,2),Rect2(640-width/2,-20,width,h+23))
+	_txt(title,Vector2(640,27),27,GOLD)
 	if subtitle:
 		_txt(subtitle,Vector2(640,63),21)
 	if game.mode in ["rescue","survive"]:

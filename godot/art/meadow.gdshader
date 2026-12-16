@@ -21,6 +21,11 @@ void vertex() {
 void fragment() {
 	float pattern = fract(dot(floor(FRAGCOORD.xy), vec2(.75487767,.56984029)));
 	if (cover < .99 && pattern > cover+.09) { discard; }
-	ALBEDO=COLOR.rgb;
+	float rib = abs(UV.y-.5)*2.;
+	float side = abs(fract(UV.x*12.-rib*.65)-.5);
+	float vein = 1.-smoothstep(.01,.059,min(rib,side*1.35));
+	float stria = sin(rib*51.+sin(UV.x*10.));
+	ALBEDO=COLOR.rgb*(.95+.07*stria)+vec3(.22,.18,.055)*vein;
+	EMISSION=ALBEDO*.09;
 	ROUGHNESS=.86;
 }
