@@ -1,4 +1,4 @@
-# Swarmbound · Godot 4
+# Swarmbound · Rust and Godot 4
 
 Lead a colony of armored jade ants through a garden of giant daisies. Collect nectar, rescue new species and hold off the red hive across 13 missions. Skirmish opens all eight species, six environments and three difficulty settings from the start.
 
@@ -6,14 +6,17 @@ Lead a colony of armored jade ants through a garden of giant daisies. Collect ne
 
 ## Play
 
-**[Download the 0.7.1 prerelease](https://github.com/a45674567/Swarmbound/releases/tag/v0.7.1)** · [Models and screenshots](docs/0.7/README.md) · [Campaign and test record](docs/roadmap.md)
+**[Download the 0.8.0 prerelease](https://github.com/a45674567/Swarmbound/releases/tag/v0.8.0)** · [Models and screenshots](docs/0.7/README.md) · [Campaign and test record](docs/roadmap.md)
 
-Open [the Godot project](godot/project.godot) in **Godot 4.7.2** and press **F5**. For a packaged copy, check [GitHub Releases](https://github.com/a45674567/Swarmbound/releases).
+The 3D game runs the battle simulation in Rust and uses Godot 4 for rendering, sound and controls. The browser version loads the same Rust code as WebAssembly.
 
-- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/df4076cc89e95f043e14b277a5134689f23214f7/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
-- [Mac universal ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/df4076cc89e95f043e14b277a5134689f23214f7/Swarmbound-macOS.zip) supports Apple silicon and Intel. The app is ad hoc signed and lacks Apple notarization, so macOS may block the first launch.
-- On Windows or Linux, extract the entire archive. Keep the executable and its matching `.pck` together. Linux users may need to run `chmod +x Swarmbound-Linux`.
+[Windows x64](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Windows.zip) · [Linux x64](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Linux.zip) · [Web ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Web.zip) · [Godot project with compiled libraries](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Godot.zip) · [SHA-256](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/SHA256SUMS)
+
+- [Download the signed Android APK](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Android.apk) for ARM phones and tablets running Android 7.0 or later with OpenGL ES 3.0. Open the file, tap **Install** and play in landscape. The APK is distributed directly through GitHub.
+- [Mac universal ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-macOS.zip) supports Apple silicon and Intel running macOS 11 or newer. The app is ad hoc signed and lacks Apple notarization, so macOS may block the first launch.
+- On Windows or Linux, extract the entire archive. Keep the executable, its matching `.pck` and the Rust library together. The Linux build requires glibc 2.34 or newer. Linux users may need to run `chmod +x Swarmbound-Linux`.
 - For the Web build, extract the archive and run `python3 -m http.server 3000 --bind 127.0.0.1` in its directory. Open [localhost:3000](http://localhost:3000) in a WebGL 2 browser. Landscape orientation works best on phones. A hardware-accelerated graphics driver is recommended.
+- The [standalone Rust terminal edition](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Terminal.zip) contains Windows, Linux and Mac binaries. It advances only when you give a time command. [Terminal instructions](rust/README.md#terminal-campaign)
 
 Choose **Play Story** and select the first green marker. Read the briefing and tap **Begin mission**. Tap the field to skip the opening shot. Choose the ant portrait and click one of the four arrows by the left hive. Each free worker uses the entrance you picked. Ants bring loose nectar to the closest hive opening. Bees cost two nectar and fly directly to flowers. Each delivery adds three points. The first mission ends when you have 60 nectar in reserve.
 
@@ -49,9 +52,13 @@ Progress and preferences are saved locally in `user://garden.cfg`. Web and nativ
 
 ## Development
 
-The Godot project is self-contained under [godot/](godot/). It uses the Compatibility renderer and the standard Godot export templates. Run the following from the repository root.
+For an editor-ready copy, extract the [Godot project ZIP](https://raw.githubusercontent.com/a45674567/Swarmbound/7cd9baac808ae07a5ffacd0c2b9a9ff2c301298a/Swarmbound-Godot.zip), open project.godot in **Godot 4.7.2** and press **F5**.
+
+For a source checkout, [build the Rust libraries](rust/README.md) for the editor and each export target. The commands below assume a Linux x64 host with WebAssembly support. Use the Compatibility renderer and standard Godot export templates.
 
 ```sh
+cargo test --manifest-path rust/Cargo.toml --release --locked
+python3 tools/build_core.py linux web
 cd godot
 godot --headless --import
 godot --headless --script tests/rules.gd
@@ -64,11 +71,10 @@ godot --headless --script tests/guide.gd
 mkdir -p ../play ../../builds
 godot --headless --export-release Web
 godot --headless --export-release Linux
-godot --headless --export-release Windows
-godot --headless --export-release macOS
+# After staging the corresponding libraries, export Windows or macOS in the editor.
 ```
 
-For Android, install the standard Godot Android release template and configure the Android SDK and Java paths in the editor. Run `godot --script tests/android.gd` with a 1280×720 graphical display for the simulated touch and Back checks. Use Android SDK Build Tools 35 or later for alignment and signing. The preset exports an unsigned intermediate. Keep the keystore outside the repository and use the same signing certificate when updating an existing installation.
+For Android, run `python3 tools/build_core.py android` from the repository root as described in the Rust instructions, install the standard Godot Android release template and configure the Android SDK and Java paths in the editor. Run `godot --script tests/android.gd` with a 1280×720 graphical display for the simulated touch and Back checks. Use Android SDK Build Tools 35 or later for alignment and signing. The preset exports an unsigned intermediate. Keep the keystore outside the repository and use the same signing certificate when updating an existing installation.
 
 ```sh
 godot --headless --export-release Android
@@ -79,7 +85,7 @@ apksigner verify --verbose --print-certs Swarmbound-Android.apk
 zipalign -c -P 16 4 Swarmbound-Android.apk
 ```
 
-- [colony.gd](godot/colony.gd) handles pathfinding, combat, nectar, population and objectives at 30 ticks per second.
+- [The Rust crate](rust/) runs pathfinding, combat, nectar, population and objectives at 30 ticks per simulated second. [colony.gd](godot/colony.gd) passes commands to the simulation and reads the results for the renderer.
 - [garden.gd](godot/garden.gd) builds terrain, plants and the camera.
 - [swarm.gd](godot/swarm.gd) draws animated insect parts from [Blender](tools/insects.py). [specimen.gd](godot/specimen.gd) uses the same meshes for the Field Guide.
 - [profile.gd](godot/profile.gd) tracks branches, rescues, essence and medals, and imports saves from 0.2.
@@ -89,4 +95,4 @@ zipalign -c -P 16 4 Swarmbound-Android.apk
 
 Swarmbound is an independent adaptation inspired by the supplied BugBits playthrough. The illustrations, models and sounds were made for this project. See the [walkthrough comparison](docs/walkthrough.md) for the reference timestamps, test results and differences in missions, art and controls. The reference footage is excluded. Development used the [GameDev Agent Skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) collection.
 
-Godot is available under the [MIT license](https://godotengine.org/license/). Lilita One and Nunito are distributed under the SIL Open Font License. See [Lilita One](godot/art/Lilita-OFL.txt) and [Nunito](godot/art/Nunito-OFL.txt).
+See [Rust dependency notices](godot/art/Rust-notices.txt) for licenses and source links. Godot is available under the [MIT license](https://godotengine.org/license/). Lilita One and Nunito are distributed under the SIL Open Font License. See [Lilita One](godot/art/Lilita-OFL.txt) and [Nunito](godot/art/Nunito-OFL.txt).
